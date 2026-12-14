@@ -136,6 +136,16 @@ test('simulate: a personal accrual overrides the team rate', () => {
   assert.equal(c.simulate(person({ accrual: 6 }), '2027-01-31').bal, 16);
 });
 
+test('lowPoint: checks leave booked after the leave year ends', () => {
+  // Today Dec 14 2026, leave year ends Dec 31. A June 2027 request must still be checked.
+  const c = calcFor({ freq: 'monthly', accrual: 0, cap: 0, carry: '', hoursPerDay: 8 });
+  const p = person({ balance: 16, asOf: '2026-12-14' });
+  const low = c.lowPoint(p, leave('2027-06-07', '2027-06-11')); // 5 days = 40 h
+  assert.deepEqual(low, { v: -24, d: '2027-06-11' });
+  // Without a request it only looks to the end of the leave year
+  assert.deepEqual(c.lowPoint(p), { v: 16, d: '2026-12-15' });
+});
+
 test('yearEnd: last day of the current leave year', () => {
   assert.equal(calcFor({ yearStart: 1 }, new Date(2026, 11, 14)).yearEnd(), '2026-12-31');
   assert.equal(calcFor({ yearStart: 7 }, new Date(2026, 11, 14)).yearEnd(), '2027-06-30');

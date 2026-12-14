@@ -97,7 +97,14 @@
       return iso(addD(e, -1));
     };
 
-    return { holidays, holidayName, upcomingHolidays, isWork, hpd, dayHours, hoursMap, isPayday, accrualOf, simulate, yearEnd };
+    // Lowest balance from the "as of" date to the end of the leave year, or to the
+    // last day of the request if that is later (so leave next year is checked too).
+    const lowPoint = (p, extra) => {
+      const ye = yearEnd(), until = extra && extra.end > ye ? extra.end : ye;
+      return simulate(p, until, extra).low;
+    };
+
+    return { holidays, holidayName, upcomingHolidays, isWork, hpd, dayHours, hoursMap, isPayday, accrualOf, simulate, yearEnd, lowPoint };
   }
 
   const PTO = { pad, iso, P, addD, r2, lastOfMonth, nth, lastWd, obs, HOL, DEFAULT_POLICY, makeCalc };

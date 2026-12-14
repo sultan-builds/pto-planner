@@ -31,7 +31,7 @@ header .note{color:inherit;opacity:.85;margin-top:16px}
 .main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
 @media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
 .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.bar h2{margin:0;flex:1}
+.bar h2{margin:0;flex:1 1 300px}
 button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
 button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--soft);cursor:pointer}
 button.pri{background:var(--pru);border-color:var(--pru);color:var(--bg);font-weight:600}
@@ -294,7 +294,7 @@ function renderCheck() {
   $('bk-hours-w').classList.toggle('hide', $('bk-part').value !== 'hours');
   if (!req) { box.innerHTML = '<p class="note">Pick dates to see the cost, your balance after, and who else is off.</p>'; return; }
   const cost = Object.values(hoursMap([req])).reduce((a, h) => a + h, 0);
-  const p = meP(), after = simulate(p, req.end, req), low = simulate(p, yearEnd(), req).low;
+  const p = meP(), after = simulate(p, req.end, req), low = calc.lowPoint(p, req);
   const clashes = [];
   const reqDays = hoursMap([req]);
   for (const o of S.people) if (o.id !== S.me) {
