@@ -1,0 +1,105 @@
+// PTO planner core: date helpers, US federal holidays and balance maths.
+// No page code here, so it can be tested in Node (see tests/) and loaded by index.html.
+// Dates are 'YYYY-MM-DD' strings in local time (never toISOString, which shifts to UTC).
+(function () {
+  // ---------- date helpers ----------
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const P = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+  const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const r2 = n => Math.round(n * 100) / 100;
+  const lastOfMonth = d => addD(d, 1).getDate() === 1;
+
+  // ---------- US federal holidays ----------
+  // nth weekday of a month (wd: 0 = Sunday), last weekday of a month, and the
+  // "observed" rule: Saturday moves to Friday, Sunday moves to Monday.
+  const nth = (Y, m, wd, n) => { const f = new Date(Y, m, 1); return new Date(Y, m, 1 + (wd - f.getDay() + 7) % 7 + (n - 1) * 7); };
+  const lastWd = (Y, m, wd) => { const l = new Date(Y, m + 1, 0); return new Date(Y, m, l.getDate() - (l.getDay() - wd + 7) % 7); };
+  const obs = d => d.getDay() === 6 ? addD(d, -1) : d.getDay() === 0 ? addD(d, 1) : d;
+  const HOL = [
+    ['newyear', "New Year's Day", Y => obs(new Date(Y, 0, 1))],
+    ['mlk', 'Martin Luther King Jr. Day', Y => nth(Y, 0, 1, 3)],
+    ['presidents', "Presidents' Day", Y => nth(Y, 1, 1, 3)],
+    ['memorial', 'Memorial Day', Y => lastWd(Y, 4, 1)],
+    ['juneteenth', 'Juneteenth', Y => obs(new Date(Y, 5, 19))],
+    ['independence', 'Independence Day', Y => obs(new Date(Y, 6, 4))],
+    ['labor', 'Labor Day', Y => nth(Y, 8, 1, 1)],
+    ['columbus', 'Columbus Day', Y => nth(Y, 9, 1, 2)],
+    ['veterans', 'Veterans Day', Y => obs(new Date(Y, 10, 11))],
+    ['thanksgiving', 'Thanksgiving', Y => nth(Y, 10, 4, 4)],
+    ['christmas', 'Christmas Day', Y => obs(new Date(Y, 11, 25))]
+  ];
+
+  const DEFAULT_POLICY = { freq: 'biweekly', accrual: 4.62, cap: 200, carry: 40, hoursPerDay: 8, yearStart: 1,
+    holidays: ['newyear', 'memorial', 'independence', 'labor', 'thanksgiving', 'christmas'] };
+
+  // Build the calculator for one company policy. `today` is passed in so tests can fix it.
+  function makeCalc(policy, today = new Date()) {
+    const observed = policy.holidays || [];
+    const todayIso = iso(today);
+
+    // Holidays from one year's rules, as { 'YYYY-MM-DD': name }. Cached per year.
+    // Note: New Year's Day of year Y can be observed on Dec 31 of year Y-1.
+    const byYear = {};
+    const holidays = Y => byYear[Y] || (byYear[Y] = Object.fromEntries(
+      HOL.filter(([k]) => observed.includes(k)).map(([, name, f]) => [iso(f(Y)), name])));
+    const holidayName = s => { const Y = +s.slice(0, 4); return holidays(Y)[s] || holidays(Y + 1)[s] || null; };
+    // Next n observed holidays on or after a date, as ['YYYY-MM-DD Name', ...].
+    const upcomingHolidays = (from, n) => {
+      const Y = +from.slice(0, 4), all = { ...holidays(Y), ...holidays(Y + 1), ...holidays(Y + 2) };
+      return Object.keys(all).filter(s => s >= from).sort().slice(0, n).map(s => `${s} ${all[s]}`);
+    };
+    const isWork = s => { const d = P(s).getDay(); return d !== 0 && d !== 6 && !holidayName(s); };
+
+    const hpd = () => +policy.hoursPerDay || 8;
+    // Hours one leave entry costs on one day: 0 on weekends and holidays.
+    const dayHours = (e, s) => !isWork(s) ? 0 : e.part === 'half' ? hpd() / 2 : e.part === 'hours' ? (+e.hours || 0) : hpd();
+    // { date: hours } for a list of leave entries (onlyPto: skip sick / other).
+    function hoursMap(leave, onlyPto) {
+      const map = {};
+      for (const e of leave || []) {
+        if (onlyPto && e.type !== 'pto') continue;
+        for (let d = P(e.start); iso(d) <= e.end; d = addD(d, 1)) { const s = iso(d); const h = dayHours(e, s); if (h) map[s] = (map[s] || 0) + h; }
+      }
+      return map;
+    }
+    // Weekly and biweekly paydays count from the person's "as of" date.
+    function isPayday(d, asOf) {
+      const f = policy.freq;
+      if (f === 'weekly' || f === 'biweekly') { const diff = Math.round((d - P(asOf)) / 864e5); return diff > 0 && diff % (f === 'weekly' ? 7 : 14) === 0; }
+      if (f === 'semimonthly') return d.getDate() === 15 || lastOfMonth(d);
+      return lastOfMonth(d);
+    }
+    const accrualOf = p => (p.accrual === '' || p.accrual == null) ? (+policy.accrual || 0) : +p.accrual;
+
+    // Walk day by day from the "as of" date: paydays add, booked PTO subtracts,
+    // the cap and the year-start carryover limit cut the balance.
+    // Returns the balance on `until`, month-end balances, and the lowest point.
+    function simulate(p, until, extra) {
+      let bal = +p.balance || 0, low = { v: Infinity, d: null };
+      const used = hoursMap([...(p.leave || []), ...(extra ? [extra] : [])], true), months = {};
+      const acc = accrualOf(p), cap = +policy.cap || 0, carry = policy.carry === '' || policy.carry == null ? null : +policy.carry;
+      const asOf = p.asOf || todayIso;
+      for (let d = addD(P(asOf), 1); iso(d) <= until; d = addD(d, 1)) {
+        const s = iso(d);
+        if (d.getDate() === 1 && d.getMonth() + 1 === +policy.yearStart && carry !== null) bal = Math.min(bal, carry);
+        if (isPayday(d, asOf)) { bal += acc; if (cap > 0) bal = Math.min(bal, cap); }
+        if (used[s]) bal -= used[s];
+        if (lastOfMonth(d)) months[s.slice(0, 7)] = bal;
+        if (bal < low.v) low = { v: bal, d: s };
+      }
+      return { bal: r2(bal), months, low };
+    }
+    // Last day of the current leave year.
+    const yearEnd = () => {
+      const t = today, ys = +policy.yearStart - 1;
+      let e = new Date(t.getFullYear(), ys, 1); if (e <= t) e = new Date(t.getFullYear() + 1, ys, 1);
+      return iso(addD(e, -1));
+    };
+
+    return { holidays, holidayName, upcomingHolidays, isWork, hpd, dayHours, hoursMap, isPayday, accrualOf, simulate, yearEnd };
+  }
+
+  const PTO = { pad, iso, P, addD, r2, lastOfMonth, nth, lastWd, obs, HOL, DEFAULT_POLICY, makeCalc };
+  if (typeof module !== 'undefined' && module.exports) module.exports = PTO; else globalThis.PTO = PTO;
+})();

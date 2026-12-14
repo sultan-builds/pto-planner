@@ -1,5 +1,7 @@
 # PTO planner
 
+[![Tests](https://github.com/sultan-builds/pto-planner/actions/workflows/test.yml/badge.svg)](https://github.com/sultan-builds/pto-planner/actions/workflows/test.yml)
+
 A single-page team PTO (paid time off) planner for US companies. See who is off, book full days, half days or hours, and know your balance before you ask.
 
 **Live demo:** https://sultan-builds.github.io/pto-planner/
@@ -22,13 +24,30 @@ In the US there is no law requiring paid vacation, so every company sets its own
 
 ## How to run it
 
-It is one HTML file with no build step.
+There is no build step: one HTML page plus one script.
 
 ```
 open index.html
 ```
 
 Opened directly in a browser (or on GitHub Pages) it runs as a **demo** with an example team. Your changes are saved in that browser's local storage, and a "Reset to example" button clears them. The "Ask Claude" box is hidden.
+
+## Project structure
+
+- `index.html`: the page (layout, styles, rendering and saving)
+- `pto-core.js`: the maths, with no page code: dates, US federal holidays, hours per booking and the balance projection
+- `tests/pto-core.test.js`: unit tests for `pto-core.js`
+- `.github/workflows/test.yml`: runs the tests on every push
+
+## Run the tests
+
+Needs Node.js 18 or newer; nothing to install.
+
+```
+npm test
+```
+
+The tests cover holiday dates (including weekend moves such as New Year's Day 2028 being observed on Dec 31, 2027), the cost of full, half and hourly days, weekly / biweekly / twice-monthly / monthly accrual, the balance cap, year-start carryover and negative balances.
 
 ## How it was built
 

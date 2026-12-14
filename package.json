@@ -1,0 +1,9 @@
+{
+  "name": "pto-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Team PTO planner for US companies: calendar, booking and balance projection.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

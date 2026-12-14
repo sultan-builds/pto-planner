@@ -194,51 +194,25 @@ footer{border-top:1px solid var(--line)}
 <footer class="band"><div class="wrap"><p class="note">A planning aid, not payroll. Your HR system's balance is the official one. State and city paid sick leave laws differ; check your state labor department for what applies to you.</p></div></footer>
 <div id="toast" role="status"><span id="toast-t"></span><button id="toast-u">Undo</button></div>
 
+<script src="pto-core.js"></script>
 <script>
 {
 // ---------- small helpers ----------
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const pad = n => String(n).padStart(2, '0');
-const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const P = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
-const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+// Date helpers, holidays and balance maths live in pto-core.js (tested in tests/).
+const { iso, P, addD, r2, HOL } = PTO;
 const today = () => iso(new Date());
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const fmtD = s => { const d = P(s); return `${MONTHS[d.getMonth()].slice(0,3)} ${d.getDate()}`; };
-const r2 = n => Math.round(n * 100) / 100;
 
-// ---------- US federal holidays (observed dates) ----------
-const nth = (Y, m, wd, n) => { const f = new Date(Y, m, 1); return new Date(Y, m, 1 + (wd - f.getDay() + 7) % 7 + (n - 1) * 7); };
-const lastWd = (Y, m, wd) => { const l = new Date(Y, m + 1, 0); return new Date(Y, m, l.getDate() - (l.getDay() - wd + 7) % 7); };
-const obs = d => d.getDay() === 6 ? addD(d, -1) : d.getDay() === 0 ? addD(d, 1) : d;
-const HOL = [
-  ['newyear', "New Year's Day", Y => obs(new Date(Y, 0, 1))],
-  ['mlk', 'Martin Luther King Jr. Day', Y => nth(Y, 0, 1, 3)],
-  ['presidents', "Presidents' Day", Y => nth(Y, 1, 1, 3)],
-  ['memorial', 'Memorial Day', Y => lastWd(Y, 4, 1)],
-  ['juneteenth', 'Juneteenth', Y => obs(new Date(Y, 5, 19))],
-  ['independence', 'Independence Day', Y => obs(new Date(Y, 6, 4))],
-  ['labor', 'Labor Day', Y => nth(Y, 8, 1, 1)],
-  ['columbus', 'Columbus Day', Y => nth(Y, 9, 1, 2)],
-  ['veterans', 'Veterans Day', Y => obs(new Date(Y, 10, 11))],
-  ['thanksgiving', 'Thanksgiving', Y => nth(Y, 10, 4, 4)],
-  ['christmas', 'Christmas Day', Y => obs(new Date(Y, 11, 25))]
-];
-let holCache = {};
-const holidays = () => {           // map of observed date -> name, for the years around today
-  const key = (S.policy.holidays || []).join(',');
-  if (holCache.key === key) return holCache.map;
-  const map = {}, y0 = new Date().getFullYear();
-  for (let Y = y0 - 1; Y <= y0 + 2; Y++) for (const [k, name, f] of HOL) if (S.policy.holidays.includes(k)) map[iso(f(Y))] = name;
-  holCache = { key, map };
-  return map;
-};
-const isWork = s => { const d = P(s).getDay(); return d !== 0 && d !== 6 && !holidays()[s]; };
+// ---------- calculator for the current policy ----------
+// Rebuilt with newCalc() whenever the team policy changes.
+let calc = null;
+const newCalc = () => { calc = PTO.makeCalc(S.policy); };
 
 // ---------- state ----------
-const DEFAULT_POLICY = { freq: 'biweekly', accrual: 4.62, cap: 200, carry: 40, hoursPerDay: 8, yearStart: 1,
-  holidays: ['newyear', 'memorial', 'independence', 'labor', 'thanksgiving', 'christmas'] };
+const DEFAULT_POLICY = PTO.DEFAULT_POLICY;
 const S = { mode: 'demo', policy: { ...DEFAULT_POLICY }, people: [], me: 'me', names: {}, canAdmin: true, month: null, last: null };
 
 // Example team for signed-out visitors and copies-to-be (saved only in this browser, see saveLocal).
@@ -262,41 +236,11 @@ const meP = () => S.people.find(p => p.id === S.me) || { id: S.me, balance: 0, a
 const nameOf = id => id === S.me ? 'You' : (S.names[id] || 'Teammate');
 
 // ---------- balance maths ----------
-const hpd = () => +S.policy.hoursPerDay || 8;
-const dayHours = (e, s) => !isWork(s) ? 0 : e.part === 'half' ? hpd() / 2 : e.part === 'hours' ? (+e.hours || 0) : hpd();
-function hoursMap(leave, onlyPto) {
-  const map = {};
-  for (const e of leave || []) {
-    if (onlyPto && e.type !== 'pto') continue;
-    for (let d = P(e.start); iso(d) <= e.end; d = addD(d, 1)) { const s = iso(d); const h = dayHours(e, s); if (h) map[s] = (map[s] || 0) + h; }
-  }
-  return map;
-}
-const lastOfMonth = d => addD(d, 1).getDate() === 1;
-function isPayday(d, asOf) {
-  const f = S.policy.freq;
-  if (f === 'weekly' || f === 'biweekly') { const diff = Math.round((d - P(asOf)) / 864e5); return diff > 0 && diff % (f === 'weekly' ? 7 : 14) === 0; }
-  if (f === 'semimonthly') return d.getDate() === 15 || lastOfMonth(d);
-  return lastOfMonth(d);
-}
-const accrualOf = p => (p.accrual === '' || p.accrual == null) ? (+S.policy.accrual || 0) : +p.accrual;
-// Walk day by day from the "as of" date: paydays add, booked PTO subtracts, the cap and year-end carryover limit.
-function simulate(p, until, extra) {
-  let bal = +p.balance || 0, low = { v: Infinity, d: null };
-  const used = hoursMap([...(p.leave || []), ...(extra ? [extra] : [])], true), months = {};
-  const acc = accrualOf(p), cap = +S.policy.cap || 0, carry = S.policy.carry === '' || S.policy.carry == null ? null : +S.policy.carry;
-  const asOf = p.asOf || today();
-  for (let d = addD(P(asOf), 1); iso(d) <= until; d = addD(d, 1)) {
-    const s = iso(d);
-    if (d.getDate() === 1 && d.getMonth() + 1 === +S.policy.yearStart && carry !== null) bal = Math.min(bal, carry);
-    if (isPayday(d, asOf)) { bal += acc; if (cap > 0) bal = Math.min(bal, cap); }
-    if (used[s]) bal -= used[s];
-    if (lastOfMonth(d)) months[s.slice(0, 7)] = bal;
-    if (bal < low.v) low = { v: bal, d: s };
-  }
-  return { bal: r2(bal), months, low };
-}
-const yearEnd = () => { const t = new Date(), ys = +S.policy.yearStart - 1; let e = new Date(t.getFullYear(), ys, 1); if (e <= t) e = new Date(t.getFullYear() + 1, ys, 1); return iso(addD(e, -1)); };
+const hpd = () => calc.hpd();
+const hoursMap = (leave, onlyPto) => calc.hoursMap(leave, onlyPto);
+const accrualOf = p => calc.accrualOf(p);
+const simulate = (p, until, extra) => calc.simulate(p, until, extra);
+const yearEnd = () => calc.yearEnd();
 const fmtH = h => { const d = r2(h / hpd()); return `${r2(h)} h · ${d} day${d === 1 ? '' : 's'}`; };
 
 // ---------- header figures ----------
@@ -323,17 +267,18 @@ function renderTimeline() {
   const m = S.month, Y = m.getFullYear(), M = m.getMonth(), n = new Date(Y, M + 1, 0).getDate(), t = today();
   $('tl-title').textContent = `Who's off in ${MONTHS[M]} ${Y}`;
   const days = Array.from({ length: n }, (_, i) => iso(new Date(Y, M, i + 1)));
-  const hol = holidays(), req = pending(), reqDays = req ? hoursMap([req]) : {};
+  const req = pending(), reqDays = req ? hoursMap([req]) : {};
   const head = `<tr><th class="nm">Team</th>${days.map(s => { const d = P(s); return `<th class="${s === t ? 'td' : ''}">${'SMTWTFS'[d.getDay()]}<br>${d.getDate()}</th>`; }).join('')}</tr>`;
   const ppl = [...S.people].sort((a, b) => (a.id === S.me ? -1 : b.id === S.me ? 1 : nameOf(a.id).localeCompare(nameOf(b.id))));
   if (!ppl.some(p => p.id === S.me)) ppl.unshift(meP());
   const rows = ppl.map(p => {
     const byDay = {};
-    for (const e of p.leave || []) for (let d = P(e.start); iso(d) <= e.end; d = addD(d, 1)) { const s = iso(d); if (isWork(s)) byDay[s] = e; }
+    for (const e of p.leave || []) for (let d = P(e.start); iso(d) <= e.end; d = addD(d, 1)) { const s = iso(d); if (calc.isWork(s)) byDay[s] = e; }
     return `<tr><td class="nm" title="${esc(nameOf(p.id))}">${esc(nameOf(p.id))}</td>${days.map(s => {
       const d = P(s), e = byDay[s];
       if (d.getDay() === 0 || d.getDay() === 6) return '<td class="c w"></td>';
-      if (hol[s]) return `<td class="c h" title="${esc(hol[s])}"></td>`;
+      const hn = calc.holidayName(s);
+      if (hn) return `<td class="c h" title="${esc(hn)}"></td>`;
       if (!e) return `<td class="c"></td>`;
       const clash = p.id !== S.me && reqDays[s] ? ' clash' : '';
       const label = `${nameOf(p.id)}: ${({ pto: 'PTO', sick: 'Sick', oth: 'Other' })[e.type] || 'Off'}${e.part === 'half' ? ', half day' : e.part === 'hours' ? `, ${e.hours} h` : ''}${e.note ? ' · ' + e.note : ''}`;
@@ -430,7 +375,7 @@ function renderChips() {
 }
 function askContext() {
   const p = meP(), t = today(), sim = simulate(p, iso(new Date(new Date().getFullYear(), new Date().getMonth() + 13, 0)));
-  const hol = Object.entries(holidays()).filter(([s]) => s >= t).slice(0, 12).map(([s, n]) => `${s} ${n}`);
+  const hol = calc.upcomingHolidays(t, 12);
   return {
     today: t, hoursPerDay: hpd(), policy: S.policy, leaveYearEnds: yearEnd(),
     me: { balanceToday: simulate(p, t).bal, startingBalance: p.balance, asOf: p.asOf, accrualPerPayday: accrualOf(p), leave: p.leave, projectedEndOfMonth: sim.months },
@@ -496,7 +441,7 @@ $('po').addEventListener('submit', async ev => {
   const next = { freq: v('po-freq'), accrual: r2(+v('po-acc') || 0), cap: Math.max(0, +v('po-cap') || 0), carry: v('po-carry') === '' ? '' : Math.max(0, +v('po-carry')),
     hoursPerDay: Math.min(24, Math.max(1, +v('po-hpd') || 8)), yearStart: +v('po-ys') || 1,
     holidays: [...$('po-hols').querySelectorAll('input:checked')].map(i => i.value) };
-  S.policy = next; holCache = {}; renderAll();
+  S.policy = next; newCalc(); renderAll();
   if (S.mode !== 'live') { saveLocal(); $('po-msg').textContent = 'Saved in this browser.'; return; }
   try { await queue(() => db.doc('team/policy').set(next)); $('po-msg').textContent = 'Saved for the whole team.'; }
   catch { $('po-msg').textContent = 'Could not save. Only the owner and editors can change the policy.'; }
@@ -519,12 +464,13 @@ try {
   const saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
   if (saved && Array.isArray(saved.people)) { S.people = saved.people; S.policy = { ...DEFAULT_POLICY, ...saved.policy }; }
 } catch {}
+newCalc();
 const inClaude = !!window.claude?.use;
 $('mode-note').textContent = inClaude ? 'Example team with sample people and dates.' : 'Example team with sample people and dates. Your changes are saved in this browser only.';
 $('reset').classList.toggle('hide', inClaude);
 $('reset').addEventListener('click', () => {
   try { localStorage.removeItem(LS_KEY); } catch {}
-  S.people = demoPeople(); S.policy = { ...DEFAULT_POLICY }; holCache = {}; renderAll(); toast('Back to the example team.');
+  S.people = demoPeople(); S.policy = { ...DEFAULT_POLICY }; newCalc(); renderAll(); toast('Back to the example team.');
 });
 renderAll();
 
@@ -545,14 +491,14 @@ async function loadNames() {
   if (canWrite === false || !id) { setNote('You are viewing an example team. Make your own copy of this app to plan your team\'s time off.'); return; }
   S.canAdmin = !!(await user.canEdit?.().catch(() => false));
   // switch to live data
-  S.mode = 'live'; S.me = id; S.people = []; S.names = {}; S.policy = { ...DEFAULT_POLICY }; holCache = {};
+  S.mode = 'live'; S.me = id; S.people = []; S.names = {}; S.policy = { ...DEFAULT_POLICY }; newCalc();
   setNote('Loading your team…'); renderAll();
   let ready = 0;
   const timer = setTimeout(() => setNote('Your team data can\'t be reached yet. What you see may be out of date.'), 10000);
   const done = snap => { if (!snap.metadata.fromCache && ++ready >= 2) { clearTimeout(timer); setNote(S.people.some(p => p.id === S.me) ? 'Your team\'s live calendar. Changes save automatically.' : 'Start by entering your balance in "Your starting point" below, then book time off.'); } };
   db.doc('team/policy').onSnapshot(snap => {
     if (snap.exists) S.policy = { ...DEFAULT_POLICY, ...snap.data() };
-    holCache = {}; renderAll(); done(snap);
+    newCalc(); renderAll(); done(snap);
   }, () => { clearTimeout(timer); setNote('Team policy could not load; using default rules.'); });
   db.collection('people').onSnapshot(snap => {
     S.people = snap.docs.map(d => ({ id: d.id, ...d.data(), leave: [...(d.data().leave || [])] }));
