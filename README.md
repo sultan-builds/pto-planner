@@ -6,7 +6,7 @@ A single-page team PTO (paid time off) planner for US companies. See who is off,
 
 ## Why I built it
 
-I analysed about 4,000 public app-store reviews of HR and performance-management apps (US, UK, EU and Turkey). In every market the same complaints came up: no team calendar in the mobile app, no half-day or hourly leave, and balances nobody could explain. This is a small tool built from that research.
+I analysed about 3,500 public app-store reviews of HR and performance-management apps (US, UK, EU and Turkey). In every market the same complaints came up: no team calendar in the mobile app, no half-day or hourly leave, and balances nobody could explain. This is a small tool built from that research.
 
 In the US there is no law requiring paid vacation, so every company sets its own accrual rules. That is why balances confuse people, and why this planner lets the team enter its own policy instead of assuming one.
 
