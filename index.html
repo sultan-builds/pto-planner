@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PTO planner</title>
+<meta name="claude:search" content="A team PTO planner for US companies: a month timeline shows who is off, and a form books full days, half days or hours. It projects your paid time off balance from your company's own accrual rules (pay frequency, cap, carryover) and federal holidays, and you can ask Claude questions about your time off. Also known as a vacation tracker, leave calendar or time-off planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mut:light-dark(#596070,#9aa1b2);--line:light-dark(#e2e5ea,#272c36);--soft:light-dark(#f4f6f9,#161a22);--hol:light-dark(#e9ecf1,#1d222c);--pru:light-dark(#0b4f8a,#6fa8e6);--car:light-dark(#c1121f,#ff6b74);--sick:light-dark(#e7a1a6,#7a3036);--oth:light-dark(#9aa3b1,#566070);--hb:light-dark(#0b4f8a,#0a2540);--hbi:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--hb);color:var(--hbi)}
+header .band{padding-bottom:clamp(18px,2.5vw,32px)}
+h1{font-weight:600;font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:0 0 6px}
+h2{font-weight:600;font-size:24px;line-height:1.15;margin:0 0 12px}
+h3{font-weight:600;font-size:18px;margin:0 0 8px}
+p{margin:0 0 10px}
+.sub{opacity:.86;max-width:62ch}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 28px;margin-top:22px}
+.figs b{display:block;font-size:clamp(26px,3.2vw,38px);font-weight:600;line-height:1.1}
+.figs span{font-size:14px;opacity:.82}
+@media(max-width:700px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.note{font-size:14px;color:var(--mut)}
+header .note{color:inherit;opacity:.85;margin-top:16px}
+.main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.bar h2{margin:0;flex:1}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--soft);cursor:pointer}
+button.pri{background:var(--pru);border-color:var(--pru);color:var(--bg);font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--pru);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.scroll{overflow-x:auto}
+table.tl{border-collapse:separate;border-spacing:2px;width:100%;min-width:720px;font-size:13px}
+.tl th{font-weight:400;color:var(--mut);text-align:center;padding:2px 0;line-height:1.2}
+.tl th.nm,.tl td.nm{text-align:left;width:110px;padding-right:8px;font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+.tl td.c{height:34px;border-radius:4px;background:var(--soft)}
+.tl td.w{background:transparent;border:1px dashed var(--line)}
+.tl td.h{background:repeating-linear-gradient(135deg,var(--hol) 0 4px,transparent 4px 8px);border:1px solid var(--line)}
+.tl td.pto{background:var(--pru)}
+.tl td.sick{background:var(--sick)}
+.tl td.oth{background:var(--oth)}
+.tl td.half.pto{background:linear-gradient(135deg,var(--pru) 50%,var(--soft) 50%)}
+.tl td.half.sick{background:linear-gradient(135deg,var(--sick) 50%,var(--soft) 50%)}
+.tl td.half.oth{background:linear-gradient(135deg,var(--oth) 50%,var(--soft) 50%)}
+.tl td.clash{box-shadow:inset 0 0 0 2px var(--car)}
+.tl .td{color:var(--car);font-weight:600}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut);margin-top:10px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.panel{background:var(--soft);border-radius:12px;padding:18px}
+.check{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.check .big{font-size:26px;font-weight:600;line-height:1.1}
+.warn{color:var(--car)}
+ul.plain{list-style:none;padding:0;margin:0}
+ul.plain li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+ul.plain li div{flex:1}
+.dot{width:12px;height:12px;border-radius:3px;flex:none}
+.grid3{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+@media(max-width:900px){.grid3{grid-template-columns:minmax(0,1fr)}}
+.bars .r{display:grid;grid-template-columns:64px minmax(0,1fr) 92px;gap:10px;align-items:center;padding:4px 0;font-size:15px}
+.bars .t{height:18px;background:var(--soft);border-radius:4px;position:relative;overflow:hidden}
+.bars .f{height:100%;background:var(--pru);border-radius:4px}
+.bars .neg .f{background:var(--car)}
+.bars .v{text-align:right;font-variant-numeric:tabular-nums}
+.ask{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chips button{min-height:36px;font-size:14px;padding:6px 12px;border-radius:999px}
+#ask-out{white-space:pre-wrap;margin-top:14px;font-size:17px;max-width:70ch}
+.settings{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:clamp(20px,3vw,40px)}
+@media(max-width:900px){.settings{grid-template-columns:minmax(0,1fr)}}
+.hols{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 14px;margin-top:6px}
+.hols label{display:flex;gap:8px;align-items:center;color:var(--ink);margin:0;font-size:15px;min-height:36px}
+.hols input{width:20px;min-height:20px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:10px;display:none;align-items:center;gap:12px;z-index:5;max-width:calc(100% - 32px)}
+#toast button{min-height:36px;background:transparent;color:inherit;border-color:currentColor}
+footer{border-top:1px solid var(--line)}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="band"><div class="wrap">
+<h1>PTO planner</h1>
+<p class="sub">See who is off, book full days, half days or hours, and know your balance before you ask. Balances follow your company's own accrual rules.</p>
+<div class="figs">
+<div><b id="f-now">–</b><span>Your balance today</span></div>
+<div><b id="f-ye">–</b><span id="f-ye-l">At end of leave year</span></div>
+<div><b id="f-booked">–</b><span>Booked ahead</span></div>
+<div><b id="f-acc">–</b><span id="f-acc-l">Earned each payday</span></div>
+</div>
+<p class="note" id="mode-note">Loading…</p>
+</div></div></header>
+
+<main>
+<section class="band"><div class="wrap main">
+<div>
+<div class="bar">
+<h2 id="tl-title">Who's off</h2>
+<button id="tl-prev" aria-label="Previous month">Previous</button>
+<button id="tl-today">Today</button>
+<button id="tl-next" aria-label="Next month">Next</button>
+</div>
+<div class="scroll"><table class="tl" id="tl"></table></div>
+<div class="key"><span><i style="background:var(--pru)"></i>PTO</span><span><i style="background:var(--sick)"></i>Sick</span><span><i style="background:var(--oth)"></i>Other</span><span><i style="background:repeating-linear-gradient(135deg,var(--hol) 0 3px,transparent 3px 6px);border:1px solid var(--line)"></i>Company holiday</span><span><i style="box-shadow:inset 0 0 0 2px var(--car)"></i>Clash with your request</span></div>
+</div>
+
+<form class="panel" id="bk" novalidate>
+<h2>Book time off</h2>
+<div class="row2">
+<div><label for="bk-start">First day</label><input type="date" id="bk-start" required></div>
+<div><label for="bk-end">Last day</label><input type="date" id="bk-end" required></div>
+</div>
+<div class="row2">
+<div><label for="bk-part">Each day</label><select id="bk-part"><option value="full">Full day</option><option value="half">Half day</option><option value="hours">Set hours</option></select></div>
+<div><label for="bk-type">Type</label><select id="bk-type"><option value="pto">PTO</option><option value="sick">Sick</option><option value="oth">Other (no PTO used)</option></select></div>
+</div>
+<div id="bk-hours-w" class="hide"><label for="bk-hours">Hours per day</label><input type="number" id="bk-hours" min="0.25" max="24" step="0.25" value="4"></div>
+<label for="bk-note">Note (optional)</label><input id="bk-note" maxlength="80" placeholder="Family trip">
+<div class="check" id="bk-check" aria-live="polite"><p class="note">Pick dates to see the cost, your balance after, and who else is off.</p></div>
+<button class="pri" id="bk-save" type="submit" style="width:100%;margin-top:12px">Add to calendar</button>
+</form>
+</div></section>
+
+<section class="band" id="ask-sec" style="background:var(--soft)"><div class="wrap">
+<h2>Ask about your time off</h2>
+<p class="note">Claude answers from your balance, your company's policy and the team calendar on this page.</p>
+<form class="ask" id="ask">
+<label for="ask-q" class="hide">Question</label>
+<input id="ask-q" placeholder="Can I take a week off in July?" maxlength="300">
+<button class="pri" id="ask-go" type="submit">Ask</button>
+</form>
+<div class="chips" id="chips"></div>
+<div id="ask-out" aria-live="polite"></div>
+</div></section>
+
+<section class="band"><div class="wrap grid3">
+<div>
+<h2>Your balance, month by month</h2>
+<p class="note" id="bars-note"></p>
+<div class="bars" id="bars"></div>
+</div>
+<div>
+<h2>Your time off</h2>
+<ul class="plain" id="mine"></ul>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--soft)"><div class="wrap settings">
+<form id="me">
+<h2>Your starting point</h2>
+<p class="note">Copy your current balance from your payslip or HR system. The planner counts forward from that date.</p>
+<div class="row2">
+<div><label for="me-bal">Balance (hours)</label><input type="number" id="me-bal" step="0.01"></div>
+<div><label for="me-asof">As of</label><input type="date" id="me-asof"></div>
+</div>
+<label for="me-acc">Your accrual per payday, if different from the team's (hours)</label>
+<input type="number" id="me-acc" step="0.01" min="0" placeholder="Use team rate">
+<button class="pri" id="me-save" type="submit" style="margin-top:12px">Save my balance</button>
+<p class="note" id="me-msg"></p>
+</form>
+<form id="po">
+<h2>Team policy</h2>
+<p class="note" id="po-note">US law doesn't require paid vacation, so every company sets its own rules. Enter yours here.</p>
+<div class="row2">
+<div><label for="po-freq">Pay frequency</label><select id="po-freq"><option value="weekly">Weekly</option><option value="biweekly">Every two weeks</option><option value="semimonthly">Twice a month (15th and last day)</option><option value="monthly">Monthly (last day)</option></select></div>
+<div><label for="po-acc">Hours earned each payday</label><input type="number" id="po-acc" step="0.01" min="0"></div>
+</div>
+<div class="row2">
+<div><label for="po-cap">Balance cap (hours, 0 = none)</label><input type="number" id="po-cap" step="1" min="0"></div>
+<div><label for="po-carry">Carryover into new year (hours, blank = all)</label><input type="number" id="po-carry" step="1" min="0"></div>
+</div>
+<div class="row2">
+<div><label for="po-hpd">Hours in a work day</label><input type="number" id="po-hpd" step="0.5" min="1" max="24"></div>
+<div><label for="po-ys">Leave year starts</label><select id="po-ys"></select></div>
+</div>
+<label>Holidays your company observes (federal dates, moved to Friday or Monday when they fall on a weekend)</label>
+<div class="hols" id="po-hols"></div>
+<button class="pri" id="po-save" type="submit" style="margin-top:12px">Save team policy</button>
+<p class="note" id="po-msg"></p>
+</form>
+</div></section>
+</main>
+
+<footer class="band"><div class="wrap"><p class="note">A planning aid, not payroll. Your HR system's balance is the official one. State and city paid sick leave laws differ; check your state labor department for what applies to you.</p></div></footer>
+<div id="toast" role="status"><span id="toast-t"></span><button id="toast-u">Undo</button></div>
+
+<script>
+{
+// ---------- small helpers ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const P = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const today = () => iso(new Date());
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const fmtD = s => { const d = P(s); return `${MONTHS[d.getMonth()].slice(0,3)} ${d.getDate()}`; };
+const r2 = n => Math.round(n * 100) / 100;
+
+// ---------- US federal holidays (observed dates) ----------
+const nth = (Y, m, wd, n) => { const f = new Date(Y, m, 1); return new Date(Y, m, 1 + (wd - f.getDay() + 7) % 7 + (n - 1) * 7); };
+const lastWd = (Y, m, wd) => { const l = new Date(Y, m + 1, 0); return new Date(Y, m, l.getDate() - (l.getDay() - wd + 7) % 7); };
+const obs = d => d.getDay() === 6 ? addD(d, -1) : d.getDay() === 0 ? addD(d, 1) : d;
+const HOL = [
+  ['newyear', "New Year's Day", Y => obs(new Date(Y, 0, 1))],
+  ['mlk', 'Martin Luther King Jr. Day', Y => nth(Y, 0, 1, 3)],
+  ['presidents', "Presidents' Day", Y => nth(Y, 1, 1, 3)],
+  ['memorial', 'Memorial Day', Y => lastWd(Y, 4, 1)],
+  ['juneteenth', 'Juneteenth', Y => obs(new Date(Y, 5, 19))],
+  ['independence', 'Independence Day', Y => obs(new Date(Y, 6, 4))],
+  ['labor', 'Labor Day', Y => nth(Y, 8, 1, 1)],
+  ['columbus', 'Columbus Day', Y => nth(Y, 9, 1, 2)],
+  ['veterans', 'Veterans Day', Y => obs(new Date(Y, 10, 11))],
+  ['thanksgiving', 'Thanksgiving', Y => nth(Y, 10, 4, 4)],
+  ['christmas', 'Christmas Day', Y => obs(new Date(Y, 11, 25))]
+];
+let holCache = {};
+const holidays = () => {           // map of observed date -> name, for the years around today
+  const key = (S.policy.holidays || []).join(',');
+  if (holCache.key === key) return holCache.map;
+  const map = {}, y0 = new Date().getFullYear();
+  for (let Y = y0 - 1; Y <= y0 + 2; Y++) for (const [k, name, f] of HOL) if (S.policy.holidays.includes(k)) map[iso(f(Y))] = name;
+  holCache = { key, map };
+  return map;
+};
+const isWork = s => { const d = P(s).getDay(); return d !== 0 && d !== 6 && !holidays()[s]; };
+
+// ---------- state ----------
+const DEFAULT_POLICY = { freq: 'biweekly', accrual: 4.62, cap: 200, carry: 40, hoursPerDay: 8, yearStart: 1,
+  holidays: ['newyear', 'memorial', 'independence', 'labor', 'thanksgiving', 'christmas'] };
+const S = { mode: 'demo', policy: { ...DEFAULT_POLICY }, people: [], me: 'me', names: {}, canAdmin: true, month: null, last: null };
+
+// Example team for signed-out visitors and copies-to-be (never saved).
+function demoPeople() {
+  const t = new Date(), m = (dOff, len, type = 'pto', part = 'full') => {
+    let s = addD(t, dOff); while (s.getDay() === 0 || s.getDay() === 6) s = addD(s, 1);
+    return { id: Math.random().toString(36).slice(2), start: iso(s), end: iso(addD(s, len)), part, hours: 4, type, note: '' };
+  };
+  const asOf = iso(addD(t, -20));
+  return [
+    { id: 'me', balance: 64, asOf, accrual: '', leave: [m(9, 2, 'pto'), m(40, 4, 'pto')] },
+    { id: 'p1', balance: 90, asOf, accrual: '', leave: [m(8, 4, 'pto'), m(33, 0, 'sick')] },
+    { id: 'p2', balance: 40, asOf, accrual: '', leave: [m(2, 0, 'pto', 'half'), m(20, 6, 'pto')] },
+    { id: 'p3', balance: 120, asOf, accrual: '', leave: [m(14, 1, 'oth'), m(45, 3, 'pto')] },
+    { id: 'p4', balance: 22, asOf, accrual: '', leave: [m(27, 0, 'sick'), m(10, 0, 'pto', 'half')] }
+  ];
+}
+const DEMO_NAMES = { me: 'You', p1: 'Maya', p2: 'Jordan', p3: 'Priya', p4: 'Sam' };
+
+const meP = () => S.people.find(p => p.id === S.me) || { id: S.me, balance: 0, asOf: today(), accrual: '', leave: [] };
+const nameOf = id => id === S.me ? 'You' : (S.names[id] || 'Teammate');
+
+// ---------- balance maths ----------
+const hpd = () => +S.policy.hoursPerDay || 8;
+const dayHours = (e, s) => !isWork(s) ? 0 : e.part === 'half' ? hpd() / 2 : e.part === 'hours' ? (+e.hours || 0) : hpd();
+function hoursMap(leave, onlyPto) {
+  const map = {};
+  for (const e of leave || []) {
+    if (onlyPto && e.type !== 'pto') continue;
+    for (let d = P(e.start); iso(d) <= e.end; d = addD(d, 1)) { const s = iso(d); const h = dayHours(e, s); if (h) map[s] = (map[s] || 0) + h; }
+  }
+  return map;
+}
+const lastOfMonth = d => addD(d, 1).getDate() === 1;
+function isPayday(d, asOf) {
+  const f = S.policy.freq;
+  if (f === 'weekly' || f === 'biweekly') { const diff = Math.round((d - P(asOf)) / 864e5); return diff > 0 && diff % (f === 'weekly' ? 7 : 14) === 0; }
+  if (f === 'semimonthly') return d.getDate() === 15 || lastOfMonth(d);
+  return lastOfMonth(d);
+}
+const accrualOf = p => (p.accrual === '' || p.accrual == null) ? (+S.policy.accrual || 0) : +p.accrual;
+// Walk day by day from the "as of" date: paydays add, booked PTO subtracts, the cap and year-end carryover limit.
+function simulate(p, until, extra) {
+  let bal = +p.balance || 0, low = { v: Infinity, d: null };
+  const used = hoursMap([...(p.leave || []), ...(extra ? [extra] : [])], true), months = {};
+  const acc = accrualOf(p), cap = +S.policy.cap || 0, carry = S.policy.carry === '' || S.policy.carry == null ? null : +S.policy.carry;
+  const asOf = p.asOf || today();
+  for (let d = addD(P(asOf), 1); iso(d) <= until; d = addD(d, 1)) {
+    const s = iso(d);
+    if (d.getDate() === 1 && d.getMonth() + 1 === +S.policy.yearStart && carry !== null) bal = Math.min(bal, carry);
+    if (isPayday(d, asOf)) { bal += acc; if (cap > 0) bal = Math.min(bal, cap); }
+    if (used[s]) bal -= used[s];
+    if (lastOfMonth(d)) months[s.slice(0, 7)] = bal;
+    if (bal < low.v) low = { v: bal, d: s };
+  }
+  return { bal: r2(bal), months, low };
+}
+const yearEnd = () => { const t = new Date(), ys = +S.policy.yearStart - 1; let e = new Date(t.getFullYear(), ys, 1); if (e <= t) e = new Date(t.getFullYear() + 1, ys, 1); return iso(addD(e, -1)); };
+const fmtH = h => { const d = r2(h / hpd()); return `${r2(h)} h · ${d} day${d === 1 ? '' : 's'}`; };
+
+// ---------- header figures ----------
+function renderFigs() {
+  const p = meP(), t = today(), ye = yearEnd();
+  const now = simulate(p, t), end = simulate(p, ye);
+  const ahead = Object.entries(hoursMap(p.leave, true)).filter(([s]) => s > t).reduce((a, [, h]) => a + h, 0);
+  $('f-now').textContent = `${r2(now.bal)} h`;
+  $('f-ye').textContent = `${r2(end.bal)} h`;
+  $('f-ye-l').textContent = `On ${fmtD(ye)}, after booked time off`;
+  $('f-booked').textContent = `${r2(ahead)} h`;
+  $('f-acc').textContent = `${r2(accrualOf(p))} h`;
+  const fq = { weekly: 'Earned each weekly payday', biweekly: 'Earned every two weeks', semimonthly: 'Earned twice a month', monthly: 'Earned each month' };
+  $('f-acc-l').textContent = fq[S.policy.freq] || 'Earned each payday';
+}
+
+// ---------- timeline ----------
+function pending() {          // the request being drafted in the form, if dates are set
+  const s = $('bk-start').value, e = $('bk-end').value || s;
+  if (!s || e < s) return null;
+  return { start: s, end: e, part: $('bk-part').value, hours: +$('bk-hours').value || 0, type: $('bk-type').value, note: $('bk-note').value.trim() };
+}
+function renderTimeline() {
+  const m = S.month, Y = m.getFullYear(), M = m.getMonth(), n = new Date(Y, M + 1, 0).getDate(), t = today();
+  $('tl-title').textContent = `Who's off in ${MONTHS[M]} ${Y}`;
+  const days = Array.from({ length: n }, (_, i) => iso(new Date(Y, M, i + 1)));
+  const hol = holidays(), req = pending(), reqDays = req ? hoursMap([req]) : {};
+  const head = `<tr><th class="nm">Team</th>${days.map(s => { const d = P(s); return `<th class="${s === t ? 'td' : ''}">${'SMTWTFS'[d.getDay()]}<br>${d.getDate()}</th>`; }).join('')}</tr>`;
+  const ppl = [...S.people].sort((a, b) => (a.id === S.me ? -1 : b.id === S.me ? 1 : nameOf(a.id).localeCompare(nameOf(b.id))));
+  if (!ppl.some(p => p.id === S.me)) ppl.unshift(meP());
+  const rows = ppl.map(p => {
+    const byDay = {};
+    for (const e of p.leave || []) for (let d = P(e.start); iso(d) <= e.end; d = addD(d, 1)) { const s = iso(d); if (isWork(s)) byDay[s] = e; }
+    return `<tr><td class="nm" title="${esc(nameOf(p.id))}">${esc(nameOf(p.id))}</td>${days.map(s => {
+      const d = P(s), e = byDay[s];
+      if (d.getDay() === 0 || d.getDay() === 6) return '<td class="c w"></td>';
+      if (hol[s]) return `<td class="c h" title="${esc(hol[s])}"></td>`;
+      if (!e) return `<td class="c"></td>`;
+      const clash = p.id !== S.me && reqDays[s] ? ' clash' : '';
+      const label = `${nameOf(p.id)}: ${({ pto: 'PTO', sick: 'Sick', oth: 'Other' })[e.type] || 'Off'}${e.part === 'half' ? ', half day' : e.part === 'hours' ? `, ${e.hours} h` : ''}${e.note ? ' · ' + e.note : ''}`;
+      return `<td class="c ${esc(e.type)}${e.part !== 'full' ? ' half' : ''}${clash}" title="${esc(label)}"></td>`;
+    }).join('')}</tr>`;
+  }).join('');
+  $('tl').innerHTML = head + rows;
+}
+
+// ---------- booking form check ----------
+function renderCheck() {
+  const req = pending(), box = $('bk-check');
+  $('bk-hours-w').classList.toggle('hide', $('bk-part').value !== 'hours');
+  if (!req) { box.innerHTML = '<p class="note">Pick dates to see the cost, your balance after, and who else is off.</p>'; return; }
+  const cost = Object.values(hoursMap([req])).reduce((a, h) => a + h, 0);
+  const p = meP(), after = simulate(p, req.end, req), low = simulate(p, yearEnd(), req).low;
+  const clashes = [];
+  const reqDays = hoursMap([req]);
+  for (const o of S.people) if (o.id !== S.me) {
+    const ds = Object.keys(hoursMap(o.leave)).filter(s => reqDays[s]);
+    if (ds.length) clashes.push(`${nameOf(o.id)} (${ds.length === 1 ? fmtD(ds[0]) : fmtD(ds[0]) + '–' + fmtD(ds[ds.length - 1])})`);
+  }
+  let h = `<p class="note">This request uses</p><p class="big">${req.type === 'pto' ? fmtH(cost) : '0 h of PTO'}</p>`;
+  if (req.type !== 'pto') h += `<p class="note">${req.type === 'sick' ? 'Sick' : 'Other'} time shows on the calendar but doesn't use PTO here.</p>`;
+  h += `<p>Balance after ${fmtD(req.end)}: <b class="${after.bal < 0 ? 'warn' : ''}">${after.bal} h</b></p>`;
+  if (low.v < 0) h += `<p class="warn">Your balance goes below zero on ${fmtD(low.d)} (${r2(low.v)} h). Ask your manager whether negative PTO is allowed.</p>`;
+  h += clashes.length ? `<p class="warn">Also off: ${esc(clashes.join(', '))}</p>` : `<p>No one else is off on these days.</p>`;
+  if (!cost && req.type === 'pto') h += `<p class="note">These dates are weekends or company holidays.</p>`;
+  box.innerHTML = h;
+}
+
+// ---------- balance bars + my list ----------
+function renderBars() {
+  const p = meP(), t = new Date(), until = iso(new Date(t.getFullYear(), t.getMonth() + 12, 0));
+  const sim = simulate(p, until), rows = [];
+  for (let i = 0; i < 12; i++) { const d = new Date(t.getFullYear(), t.getMonth() + i, 1); const k = iso(d).slice(0, 7); if (k in sim.months) rows.push([d, sim.months[k]]); }
+  const cap = +S.policy.cap || 0, max = Math.max(cap, ...rows.map(r => Math.abs(r[1])), 1);
+  $('bars-note').textContent = `Balance at the end of each month, including time you've booked.${cap ? ` Cap: ${cap} h.` : ''}`;
+  $('bars').innerHTML = rows.map(([d, v]) => `<div class="r${v < 0 ? ' neg' : ''}"><span>${MONTHS[d.getMonth()].slice(0, 3)} ’${String(d.getFullYear()).slice(2)}</span><div class="t"><div class="f" style="width:${Math.min(100, Math.abs(v) / max * 100).toFixed(1)}%"></div></div><span class="v">${r2(v)} h</span></div>`).join('') || '<p class="note">Set your starting balance below.</p>';
+  const t0 = today(), list = [...(p.leave || [])].sort((a, b) => a.start.localeCompare(b.start));
+  const col = { pto: 'var(--pru)', sick: 'var(--sick)', oth: 'var(--oth)' };
+  $('mine').innerHTML = list.length ? list.map(e => {
+    const h = Object.values(hoursMap([e])).reduce((a, x) => a + x, 0);
+    return `<li><span class="dot" style="background:${col[e.type] || col.oth}"></span><div><b>${fmtD(e.start)}${e.end !== e.start ? ' – ' + fmtD(e.end) : ''}</b>${e.end < t0 ? ' <span class="note">(past)</span>' : ''}<br><span class="note">${e.type === 'pto' ? r2(h) + ' h PTO' : e.type === 'sick' ? 'Sick' : 'Other'}${e.note ? ' · ' + esc(e.note) : ''}</span></div><button data-del="${esc(e.id)}" aria-label="Remove">Remove</button></li>`;
+  }).join('') : '<li><div class="note">Nothing booked yet. Pick dates in the form above.</div></li>';
+}
+
+// ---------- settings forms ----------
+function fillForms() {
+  const p = meP(), po = S.policy, focus = document.activeElement?.id || '';
+  const setv = (id, v) => { if (focus !== id) $(id).value = v ?? ''; };
+  setv('me-bal', p.balance); setv('me-asof', p.asOf || today()); setv('me-acc', p.accrual);
+  setv('po-freq', po.freq); setv('po-acc', po.accrual); setv('po-cap', po.cap); setv('po-carry', po.carry);
+  setv('po-hpd', po.hoursPerDay); setv('po-ys', po.yearStart);
+  if (!$('po-hols').contains(document.activeElement))
+    $('po-hols').innerHTML = HOL.map(([k, name]) => `<label><input type="checkbox" id="ph-${k}" value="${k}"${po.holidays.includes(k) ? ' checked' : ''}>${esc(name)}</label>`).join('');
+  for (const el of $('po').querySelectorAll('input,select,button')) el.disabled = !S.canAdmin;
+  $('po-note').textContent = S.canAdmin
+    ? "US law doesn't require paid vacation, so every company sets its own rules. Enter yours here."
+    : 'Only the page owner and editors can change the team policy.';
+}
+
+function renderAll() { renderFigs(); renderTimeline(); renderCheck(); renderBars(); fillForms(); renderChips(); }
+
+// ---------- saving ----------
+let db = null, user = null, chain = Promise.resolve();
+const queue = fn => (chain = chain.then(fn, fn));
+async function saveMe(next) {          // next: full person body (balance, asOf, accrual, leave)
+  const i = S.people.findIndex(p => p.id === S.me);
+  if (i >= 0) S.people[i] = { ...next, id: S.me }; else S.people.push({ ...next, id: S.me });
+  renderAll();
+  if (S.mode !== 'live') return true;
+  const body = { balance: next.balance, asOf: next.asOf, accrual: next.accrual, leave: next.leave };
+  try { await queue(() => db.doc('people/' + S.me).set(body)); return true; }
+  catch (e) { toast(e?.code === 'quota_exceeded' ? 'Storage is full; remove old entries.' : 'Could not save. Check your connection and try again.'); return false; }
+}
+const mine = () => { const p = meP(); return { balance: p.balance ?? 0, asOf: p.asOf || today(), accrual: p.accrual ?? '', leave: [...(p.leave || [])] }; };
+
+let undoFn = null, toastT = 0;
+function toast(msg, undo) {
+  $('toast-t').textContent = msg; undoFn = undo || null;
+  $('toast-u').classList.toggle('hide', !undo);
+  $('toast').style.display = 'flex'; clearTimeout(toastT);
+  toastT = setTimeout(() => { $('toast').style.display = 'none'; undoFn = null; }, 6000);
+}
+
+// ---------- Ask Claude ----------
+let sample = null, askCtl = null;
+function renderChips() {
+  const t = new Date(), nm = new Date(t.getFullYear(), t.getMonth() + 2, 1);
+  let mon = nm; while (mon.getDay() !== 1) mon = addD(mon, 1);
+  const qs = [`Can I take ${fmtD(iso(mon))}–${fmtD(iso(addD(mon, 4)))} off?`, `How much PTO will I have on ${fmtD(yearEnd())}?`, `Will I lose hours to the cap or carryover limit?`, `Which week next month has the fewest people off?`];
+  $('chips').innerHTML = qs.map(q => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+}
+function askContext() {
+  const p = meP(), t = today(), sim = simulate(p, iso(new Date(new Date().getFullYear(), new Date().getMonth() + 13, 0)));
+  const hol = Object.entries(holidays()).filter(([s]) => s >= t).slice(0, 12).map(([s, n]) => `${s} ${n}`);
+  return {
+    today: t, hoursPerDay: hpd(), policy: S.policy, leaveYearEnds: yearEnd(),
+    me: { balanceToday: simulate(p, t).bal, startingBalance: p.balance, asOf: p.asOf, accrualPerPayday: accrualOf(p), leave: p.leave, projectedEndOfMonth: sim.months },
+    team: S.people.filter(o => o.id !== S.me).map(o => ({ name: nameOf(o.id), leave: (o.leave || []).filter(e => e.end >= t).map(e => ({ start: e.start, end: e.end, part: e.part, type: e.type })) })),
+    companyHolidays: hol
+  };
+}
+async function ask(q) {
+  q = q.trim(); if (!q || !sample) return;
+  askCtl?.abort(); askCtl = new AbortController();
+  const out = $('ask-out'); out.textContent = 'Thinking…'; $('ask-go').disabled = true;
+  const prompt = `You help one employee plan paid time off with a team PTO planner for a US company.
+Answer the question using only the data below. Be brief: at most 120 words, plain sentences, no headings or markdown.
+Give hours and days (one day = ${hpd()} hours). Booked PTO already counts in the projections. Balances follow the company policy given; US federal law does not require paid vacation. If the question is about legal rights such as state paid sick leave, say rules differ by state and suggest checking the state labor department. If the data can't answer it, say what to enter in the planner.
+DATA:
+${JSON.stringify(askContext())}
+QUESTION: ${q}`;
+  try {
+    const r = await sample(prompt, { signal: askCtl.signal, cache: false, onText: ({ text }) => { out.textContent = text; } });
+    out.textContent = r.text || 'No answer came back. Try asking again.';
+  } catch (e) {
+    if (e?.name === 'AbortError') return;
+    out.textContent = e?.code === 'rate_limited' ? 'Too many questions for now. Try again in a minute.' : e?.code === 'not_granted' ? 'Asking Claude is not available in this view.' : 'Something went wrong asking Claude. Try again.';
+    if (e?.code === 'not_granted') $('ask-sec').classList.add('hide');
+  } finally { $('ask-go').disabled = false; }
+}
+
+// ---------- events ----------
+for (const id of ['bk-start', 'bk-end', 'bk-part', 'bk-hours', 'bk-type']) $(id).addEventListener('input', () => {
+  if (id === 'bk-start' && $('bk-start').value) {
+    if (!$('bk-end').value || $('bk-end').value < $('bk-start').value) $('bk-end').value = $('bk-start').value;
+    const d = P($('bk-start').value); S.month = new Date(d.getFullYear(), d.getMonth(), 1);
+  }
+  renderTimeline(); renderCheck();
+});
+$('bk').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const req = pending();
+  if (!req) { $('bk-check').innerHTML = '<p class="warn">Choose a first day, and a last day on or after it.</p>'; return; }
+  if (req.part === 'hours' && !(req.hours > 0)) { $('bk-check').innerHTML = '<p class="warn">Enter how many hours per day.</p>'; return; }
+  const next = mine(); req.id = Math.random().toString(36).slice(2, 10); next.leave.push(req);
+  $('bk-save').disabled = true;
+  const ok = await saveMe(next);
+  $('bk-save').disabled = false;
+  if (ok) { $('bk-start').value = ''; $('bk-end').value = ''; $('bk-note').value = ''; renderAll(); toast(`Added ${fmtD(req.start)}${req.end !== req.start ? '–' + fmtD(req.end) : ''}.`); }
+});
+$('mine').addEventListener('click', async ev => {
+  const id = ev.target.closest('[data-del]')?.dataset.del; if (!id) return;
+  const before = mine(), next = mine(); next.leave = next.leave.filter(e => e.id !== id);
+  if (await saveMe(next)) toast('Time off removed.', () => saveMe(before));
+});
+$('toast-u').addEventListener('click', () => { const f = undoFn; undoFn = null; $('toast').style.display = 'none'; f && f(); });
+$('me').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const next = mine();
+  next.balance = r2(+$('me-bal').value || 0); next.asOf = $('me-asof').value || today();
+  next.accrual = $('me-acc').value === '' ? '' : r2(+$('me-acc').value);
+  $('me-msg').textContent = (await saveMe(next)) ? (S.mode === 'live' ? 'Saved.' : 'Updated for this visit (example mode).') : '';
+});
+$('po').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const v = id => $(id).value;
+  const next = { freq: v('po-freq'), accrual: r2(+v('po-acc') || 0), cap: Math.max(0, +v('po-cap') || 0), carry: v('po-carry') === '' ? '' : Math.max(0, +v('po-carry')),
+    hoursPerDay: Math.min(24, Math.max(1, +v('po-hpd') || 8)), yearStart: +v('po-ys') || 1,
+    holidays: [...$('po-hols').querySelectorAll('input:checked')].map(i => i.value) };
+  S.policy = next; holCache = {}; renderAll();
+  if (S.mode !== 'live') { $('po-msg').textContent = 'Updated for this visit (example mode).'; return; }
+  try { await queue(() => db.doc('team/policy').set(next)); $('po-msg').textContent = 'Saved for the whole team.'; }
+  catch { $('po-msg').textContent = 'Could not save. Only the owner and editors can change the policy.'; }
+});
+$('tl-prev').addEventListener('click', () => { S.month = new Date(S.month.getFullYear(), S.month.getMonth() - 1, 1); renderTimeline(); });
+$('tl-next').addEventListener('click', () => { S.month = new Date(S.month.getFullYear(), S.month.getMonth() + 1, 1); renderTimeline(); });
+$('tl-today').addEventListener('click', () => { const t = new Date(); S.month = new Date(t.getFullYear(), t.getMonth(), 1); renderTimeline(); });
+$('ask').addEventListener('submit', ev => { ev.preventDefault(); ask($('ask-q').value); });
+$('chips').addEventListener('click', ev => { const q = ev.target.closest('[data-q]')?.dataset.q; if (q) { $('ask-q').value = q; ask(q); } });
+
+// ---------- start: example first, then live data when signed in ----------
+$('po-ys').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+{ const t = new Date(); S.month = new Date(t.getFullYear(), t.getMonth(), 1); }
+S.people = demoPeople(); S.names = DEMO_NAMES;
+$('mode-note').textContent = 'Example team with sample people and dates.';
+renderAll();
+
+const setNote = t => { $('mode-note').textContent = t; };
+async function loadNames() {
+  const ids = S.people.map(p => p.id).filter(id => id !== S.me);
+  if (!ids.length || !user?.profiles) return;
+  try { const ps = await user.profiles(ids); for (const id of ids) S.names[id] = ps?.[id]?.name || 'Teammate'; } catch {}
+  renderAll();
+}
+(async () => {
+  sample = await window.claude?.use?.('sample').catch(() => null) ?? null;
+  if (!sample) $('ask-sec').classList.add('hide');
+  [db, user] = await Promise.all([window.claude?.use?.('db').catch(() => null), window.claude?.use?.('user').catch(() => null)]);
+  if (!db || !user) { setNote('Example team with sample people and dates. Sign in to Claude to plan with your own team.'); return; }
+  const canWrite = await user.can?.('data.write').catch(() => null);
+  const id = await user.id?.().catch(() => null);
+  if (canWrite === false || !id) { setNote('You are viewing an example team. Make your own copy of this app to plan your team\'s time off.'); return; }
+  S.canAdmin = !!(await user.canEdit?.().catch(() => false));
+  // switch to live data
+  S.mode = 'live'; S.me = id; S.people = []; S.names = {}; S.policy = { ...DEFAULT_POLICY }; holCache = {};
+  setNote('Loading your team…'); renderAll();
+  let ready = 0;
+  const timer = setTimeout(() => setNote('Your team data can\'t be reached yet. What you see may be out of date.'), 10000);
+  const done = snap => { if (!snap.metadata.fromCache && ++ready >= 2) { clearTimeout(timer); setNote(S.people.some(p => p.id === S.me) ? 'Your team\'s live calendar. Changes save automatically.' : 'Start by entering your balance in "Your starting point" below, then book time off.'); } };
+  db.doc('team/policy').onSnapshot(snap => {
+    if (snap.exists) S.policy = { ...DEFAULT_POLICY, ...snap.data() };
+    holCache = {}; renderAll(); done(snap);
+  }, () => { clearTimeout(timer); setNote('Team policy could not load; using default rules.'); });
+  db.collection('people').onSnapshot(snap => {
+    S.people = snap.docs.map(d => ({ id: d.id, ...d.data(), leave: [...(d.data().leave || [])] }));
+    renderAll(); loadNames(); done(snap);
+  }, () => { clearTimeout(timer); setNote('Team calendar could not load. Try opening the page again later.'); });
+})();
+}
+</script>
+</body>
+</html>
