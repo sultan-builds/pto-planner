@@ -2,6 +2,8 @@
 
 A single-page team PTO (paid time off) planner for US companies. See who is off, book full days, half days or hours, and know your balance before you ask.
 
+**Live demo:** https://sultan-builds.github.io/pto-planner/
+
 ![PTO planner screenshot](screenshot.png)
 
 ## Why I built it
@@ -26,7 +28,7 @@ It is one HTML file with no build step.
 open index.html
 ```
 
-Opened directly in a browser it runs as a **demo** with an example team. Nothing is saved, and the "Ask Claude" box is hidden.
+Opened directly in a browser (or on GitHub Pages) it runs as a **demo** with an example team. Your changes are saved in that browser's local storage, and a "Reset to example" button clears them. The "Ask Claude" box is hidden.
 
 ## How it was built
 

@@ -98,6 +98,7 @@ footer{border-top:1px solid var(--line)}
 <div><b id="f-acc">–</b><span id="f-acc-l">Earned each payday</span></div>
 </div>
 <p class="note" id="mode-note">Loading…</p>
+<button id="reset" class="hide" type="button" style="background:transparent;color:inherit;border-color:currentColor">Reset to example</button>
 </div></div></header>
 
 <main>
@@ -240,7 +241,7 @@ const DEFAULT_POLICY = { freq: 'biweekly', accrual: 4.62, cap: 200, carry: 40, h
   holidays: ['newyear', 'memorial', 'independence', 'labor', 'thanksgiving', 'christmas'] };
 const S = { mode: 'demo', policy: { ...DEFAULT_POLICY }, people: [], me: 'me', names: {}, canAdmin: true, month: null, last: null };
 
-// Example team for signed-out visitors and copies-to-be (never saved).
+// Example team for signed-out visitors and copies-to-be (saved only in this browser, see saveLocal).
 function demoPeople() {
   const t = new Date(), m = (dOff, len, type = 'pto', part = 'full') => {
     let s = addD(t, dOff); while (s.getDay() === 0 || s.getDay() === 6) s = addD(s, 1);
@@ -404,7 +405,7 @@ async function saveMe(next) {          // next: full person body (balance, asOf,
   const i = S.people.findIndex(p => p.id === S.me);
   if (i >= 0) S.people[i] = { ...next, id: S.me }; else S.people.push({ ...next, id: S.me });
   renderAll();
-  if (S.mode !== 'live') return true;
+  if (S.mode !== 'live') { saveLocal(); return true; }
   const body = { balance: next.balance, asOf: next.asOf, accrual: next.accrual, leave: next.leave };
   try { await queue(() => db.doc('people/' + S.me).set(body)); return true; }
   catch (e) { toast(e?.code === 'quota_exceeded' ? 'Storage is full; remove old entries.' : 'Could not save. Check your connection and try again.'); return false; }
@@ -487,7 +488,7 @@ $('me').addEventListener('submit', async ev => {
   const next = mine();
   next.balance = r2(+$('me-bal').value || 0); next.asOf = $('me-asof').value || today();
   next.accrual = $('me-acc').value === '' ? '' : r2(+$('me-acc').value);
-  $('me-msg').textContent = (await saveMe(next)) ? (S.mode === 'live' ? 'Saved.' : 'Updated for this visit (example mode).') : '';
+  $('me-msg').textContent = (await saveMe(next)) ? (S.mode === 'live' ? 'Saved.' : 'Saved in this browser.') : '';
 });
 $('po').addEventListener('submit', async ev => {
   ev.preventDefault();
@@ -496,7 +497,7 @@ $('po').addEventListener('submit', async ev => {
     hoursPerDay: Math.min(24, Math.max(1, +v('po-hpd') || 8)), yearStart: +v('po-ys') || 1,
     holidays: [...$('po-hols').querySelectorAll('input:checked')].map(i => i.value) };
   S.policy = next; holCache = {}; renderAll();
-  if (S.mode !== 'live') { $('po-msg').textContent = 'Updated for this visit (example mode).'; return; }
+  if (S.mode !== 'live') { saveLocal(); $('po-msg').textContent = 'Saved in this browser.'; return; }
   try { await queue(() => db.doc('team/policy').set(next)); $('po-msg').textContent = 'Saved for the whole team.'; }
   catch { $('po-msg').textContent = 'Could not save. Only the owner and editors can change the policy.'; }
 });
@@ -509,8 +510,22 @@ $('chips').addEventListener('click', ev => { const q = ev.target.closest('[data-
 // ---------- start: example first, then live data when signed in ----------
 $('po-ys').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
 { const t = new Date(); S.month = new Date(t.getFullYear(), t.getMonth(), 1); }
+// Outside Claude (e.g. GitHub Pages) there is no shared database, so the example
+// team and policy are kept in this browser's localStorage instead.
+const LS_KEY = 'pto-planner-demo-v1';
+const saveLocal = () => { try { localStorage.setItem(LS_KEY, JSON.stringify({ people: S.people, policy: S.policy })); } catch {} };
 S.people = demoPeople(); S.names = DEMO_NAMES;
-$('mode-note').textContent = 'Example team with sample people and dates.';
+try {
+  const saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+  if (saved && Array.isArray(saved.people)) { S.people = saved.people; S.policy = { ...DEFAULT_POLICY, ...saved.policy }; }
+} catch {}
+const inClaude = !!window.claude?.use;
+$('mode-note').textContent = inClaude ? 'Example team with sample people and dates.' : 'Example team with sample people and dates. Your changes are saved in this browser only.';
+$('reset').classList.toggle('hide', inClaude);
+$('reset').addEventListener('click', () => {
+  try { localStorage.removeItem(LS_KEY); } catch {}
+  S.people = demoPeople(); S.policy = { ...DEFAULT_POLICY }; holCache = {}; renderAll(); toast('Back to the example team.');
+});
 renderAll();
 
 const setNote = t => { $('mode-note').textContent = t; };
@@ -524,7 +539,7 @@ async function loadNames() {
   sample = await window.claude?.use?.('sample').catch(() => null) ?? null;
   if (!sample) $('ask-sec').classList.add('hide');
   [db, user] = await Promise.all([window.claude?.use?.('db').catch(() => null), window.claude?.use?.('user').catch(() => null)]);
-  if (!db || !user) { setNote('Example team with sample people and dates. Sign in to Claude to plan with your own team.'); return; }
+  if (!db || !user) { if (inClaude) setNote('Example team with sample people and dates. Sign in to Claude to plan with your own team.'); return; }
   const canWrite = await user.can?.('data.write').catch(() => null);
   const id = await user.id?.().catch(() => null);
   if (canWrite === false || !id) { setNote('You are viewing an example team. Make your own copy of this app to plan your team\'s time off.'); return; }
