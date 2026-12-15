@@ -152,3 +152,50 @@ test('yearEnd: last day of the current leave year', () => {
   assert.equal(calcFor({ yearStart: 7 }, new Date(2027, 2, 1)).yearEnd(), '2027-06-30');
   assert.equal(calcFor({ yearStart: 1 }, new Date(2027, 0, 1)).yearEnd(), '2027-12-31');
 });
+
+// ---------- calendar export ----------
+const NOW = new Date(Date.UTC(2026, 11, 15, 9, 30, 0));   // fixed DTSTAMP for the tests
+
+test('toICS: a valid calendar with one all-day event per booking', () => {
+  const ics = PTO.toICS([{ id: 'a1', ...leave('2027-03-08', '2027-03-10') }], NOW);
+  const lines = ics.split('\r\n');
+  assert.equal(lines[0], 'BEGIN:VCALENDAR');
+  assert.equal(lines.at(-2), 'END:VCALENDAR');
+  assert.ok(ics.endsWith('\r\n'));
+  assert.ok(!/[^\r]\n/.test(ics), 'every line ends with CRLF');
+  assert.ok(lines.includes('UID:a1@pto-planner'));
+  assert.ok(lines.includes('DTSTAMP:20261215T093000Z'));
+  assert.ok(lines.includes('DTSTART;VALUE=DATE:20270308'));
+  assert.ok(lines.includes('DTEND;VALUE=DATE:20270311'));   // end is the day after the last day
+  assert.ok(lines.includes('SUMMARY:PTO'));
+});
+
+test('toICS: end date crosses months and years correctly', () => {
+  const ics = PTO.toICS([{ id: 'b', ...leave('2027-12-30', '2027-12-31') }], NOW);
+  assert.ok(ics.includes('DTEND;VALUE=DATE:20280101'));
+});
+
+test('toICS: titles show the leave type and part of the day', () => {
+  assert.equal(PTO.leaveTitle(leave('2027-01-04', '2027-01-04', 'half')), 'PTO (half day)');
+  assert.equal(PTO.leaveTitle(leave('2027-01-04', '2027-01-04', 'hours', 'pto', 3)), 'PTO (3 h a day)');
+  assert.equal(PTO.leaveTitle(leave('2027-01-04', '2027-01-04', 'full', 'sick')), 'Sick leave');
+  assert.equal(PTO.leaveTitle({ ...leave('2027-01-04', '2027-01-04'), note: 'Trip' }), 'PTO · Trip');
+});
+
+test('toICS: special characters in notes are escaped', () => {
+  const ics = PTO.toICS([{ id: 'c', ...leave('2027-01-04', '2027-01-04'), note: 'Paris, France; back\\Monday' }], NOW);
+  assert.ok(ics.includes('SUMMARY:PTO · Paris\\, France\\; back\\\\Monday'));
+});
+
+test('toICS: long lines are folded to 75 characters', () => {
+  const ics = PTO.toICS([{ id: 'd', ...leave('2027-01-04', '2027-01-04'), note: 'x'.repeat(120) }], NOW);
+  for (const line of ics.split('\r\n')) assert.ok(line.length <= 75, `too long: ${line.length}`);
+  // Unfolding (joining continuation lines) gives the full title back
+  assert.ok(ics.replace(/\r\n /g, '').includes('SUMMARY:PTO · ' + 'x'.repeat(120)));
+});
+
+test('toICS: no bookings still gives a valid empty calendar', () => {
+  const ics = PTO.toICS([], NOW);
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n'));
+  assert.ok(!ics.includes('BEGIN:VEVENT'));
+});

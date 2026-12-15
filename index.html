@@ -150,7 +150,8 @@ footer{border-top:1px solid var(--line)}
 <div class="bars" id="bars"></div>
 </div>
 <div>
-<h2>Your time off</h2>
+<div class="bar"><h2>Your time off</h2><button id="ics" type="button" class="hide">Add to my calendar</button></div>
+<p class="note hide" id="ics-note">Downloads a calendar file (.ics) for Google Calendar, Outlook or Apple Calendar.</p>
 <ul class="plain" id="mine"></ul>
 </div>
 </div></section>
@@ -320,6 +321,7 @@ function renderBars() {
   $('bars').innerHTML = rows.map(([d, v]) => `<div class="r${v < 0 ? ' neg' : ''}"><span>${MONTHS[d.getMonth()].slice(0, 3)} ’${String(d.getFullYear()).slice(2)}</span><div class="t"><div class="f" style="width:${Math.min(100, Math.abs(v) / max * 100).toFixed(1)}%"></div></div><span class="v">${r2(v)} h</span></div>`).join('') || '<p class="note">Set your starting balance below.</p>';
   const t0 = today(), list = [...(p.leave || [])].sort((a, b) => a.start.localeCompare(b.start));
   const col = { pto: 'var(--pru)', sick: 'var(--sick)', oth: 'var(--oth)' };
+  for (const id of ["ics", "ics-note"]) $(id).classList.toggle("hide", !list.length);
   $('mine').innerHTML = list.length ? list.map(e => {
     const h = Object.values(hoursMap([e])).reduce((a, x) => a + x, 0);
     return `<li><span class="dot" style="background:${col[e.type] || col.oth}"></span><div><b>${fmtD(e.start)}${e.end !== e.start ? ' – ' + fmtD(e.end) : ''}</b>${e.end < t0 ? ' <span class="note">(past)</span>' : ''}<br><span class="note">${e.type === 'pto' ? r2(h) + ' h PTO' : e.type === 'sick' ? 'Sick' : 'Other'}${e.note ? ' · ' + esc(e.note) : ''}</span></div><button data-del="${esc(e.id)}" aria-label="Remove">Remove</button></li>`;
@@ -426,6 +428,15 @@ $('mine').addEventListener('click', async ev => {
   const id = ev.target.closest('[data-del]')?.dataset.del; if (!id) return;
   const before = mine(), next = mine(); next.leave = next.leave.filter(e => e.id !== id);
   if (await saveMe(next)) toast('Time off removed.', () => saveMe(before));
+});
+// Calendar export: build the .ics text (pto-core.js) and download it as a file.
+$('ics').addEventListener('click', () => {
+  const blob = new Blob([PTO.toICS(meP().leave)], { type: 'text/calendar' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'my-time-off.ics';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);   // free the memory once the download has started
+  toast('Calendar file downloaded. Open it to add your time off to your calendar.');
 });
 $('toast-u').addEventListener('click', () => { const f = undoFn; undoFn = null; $('toast').style.display = 'none'; f && f(); });
 $('me').addEventListener('submit', async ev => {

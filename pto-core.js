@@ -107,6 +107,39 @@
     return { holidays, holidayName, upcomingHolidays, isWork, hpd, dayHours, hoursMap, isPayday, accrualOf, simulate, yearEnd, lowPoint };
   }
 
-  const PTO = { pad, iso, P, addD, r2, lastOfMonth, nth, lastWd, obs, HOL, DEFAULT_POLICY, makeCalc };
+  // ---------- calendar export (.ics, the iCalendar format) ----------
+  // Google Calendar, Outlook and Apple Calendar all import this plain-text format.
+  // Each leave entry becomes one all-day event. Rules from RFC 5545:
+  // lines end with CRLF, all-day end dates are exclusive (the day AFTER the last day),
+  // and commas, semicolons, backslashes and newlines in text must be escaped.
+  const icsText = s => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const icsDate = s => s.replace(/-/g, '');                       // '2027-03-08' -> '20270308'
+  // Long lines are folded: split at 74 characters, continuation lines start with a space.
+  const icsFold = line => line.length <= 74 ? line : line.match(/.{1,73}/g).join('\r\n ');
+  const LEAVE_NAMES = { pto: 'PTO', sick: 'Sick leave', oth: 'Time off' };
+  function leaveTitle(e) {
+    const name = LEAVE_NAMES[e.type] || 'Time off';
+    const part = e.part === 'half' ? ' (half day)' : e.part === 'hours' ? ` (${+e.hours || 0} h a day)` : '';
+    return name + part + (e.note ? ` · ${e.note}` : '');
+  }
+  // now: a Date, used for the required DTSTAMP field (passed in so tests are fixed).
+  function toICS(leave, now = new Date()) {
+    const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');  // UTC: 20261215T093000Z
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PTO planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    for (const e of leave || []) {
+      lines.push('BEGIN:VEVENT',
+        `UID:${e.id || e.start + '-' + e.end}@pto-planner`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${icsDate(e.start)}`,
+        `DTEND;VALUE=DATE:${icsDate(iso(addD(P(e.end), 1)))}`,
+        `SUMMARY:${icsText(leaveTitle(e))}`,
+        'TRANSP:OPAQUE',
+        'END:VEVENT');
+    }
+    lines.push('END:VCALENDAR');
+    return lines.map(icsFold).join('\r\n') + '\r\n';
+  }
+
+  const PTO = { pad, iso, P, addD, r2, lastOfMonth, nth, lastWd, obs, HOL, DEFAULT_POLICY, makeCalc, leaveTitle, toICS };
   if (typeof module !== 'undefined' && module.exports) module.exports = PTO; else globalThis.PTO = PTO;
 })();
