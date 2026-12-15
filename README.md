@@ -6,7 +6,16 @@ A single-page team PTO (paid time off) planner for US companies. See who is off,
 
 **Live demo:** https://sultan-builds.github.io/pto-planner/
 
-![PTO planner screenshot](screenshot.png)
+![Booking time off: the cost, the balance afterwards and a clash with a teammate, then the booking on the calendar](demo.gif)
+
+<details>
+<summary>More screenshots</summary>
+
+| Desktop | Phone |
+|---|---|
+| ![Desktop view](screenshot.png) | ![Phone view](screenshot-mobile.png) |
+
+</details>
 
 ## Why I built it
 
@@ -19,6 +28,7 @@ In the US there is no law requiring paid vacation, so every company sets its own
 - **Team timeline:** a month view of who is off, with weekends, company holidays and clashes with your request marked.
 - **Booking:** full day, half day or set hours, for PTO, sick or other leave. It shows the cost in hours, your balance afterwards and who else is off.
 - **Balance projection:** walks forward day by day using pay frequency, hours earned per payday, balance cap and year-end carryover. Shows a 12-month bar chart.
+- **Export to calendar:** download your booked time off as an `.ics` file for Google Calendar, Outlook or Apple Calendar.
 - **US federal holidays:** 11 holidays computed for any year, moved to Friday or Monday when they fall on a weekend. Each company picks which ones it observes.
 - **Ask Claude (optional):** natural-language questions such as "Can I take July 6-10 off?", answered from the data on the page.
 
@@ -35,7 +45,7 @@ Opened directly in a browser (or on GitHub Pages) it runs as a **demo** with an 
 ## Project structure
 
 - `index.html`: the page (layout, styles, rendering and saving)
-- `pto-core.js`: the maths, with no page code: dates, US federal holidays, hours per booking and the balance projection
+- `pto-core.js`: the maths, with no page code: dates, US federal holidays, hours per booking, the balance projection and the `.ics` export
 - `tests/pto-core.test.js`: unit tests for `pto-core.js`
 - `.github/workflows/test.yml`: runs the tests on every push
 
@@ -47,7 +57,7 @@ Needs Node.js 18 or newer; nothing to install.
 npm test
 ```
 
-The tests cover holiday dates (including weekend moves such as New Year's Day 2028 being observed on Dec 31, 2027), the cost of full, half and hourly days, weekly / biweekly / twice-monthly / monthly accrual, the balance cap, year-start carryover and negative balances.
+The tests cover holiday dates (including weekend moves such as New Year's Day 2028 being observed on Dec 31, 2027), the cost of full, half and hourly days, weekly / biweekly / twice-monthly / monthly accrual, the balance cap, year-start carryover, negative balances, and the `.ics` calendar export (escaping, line folding, all-day end dates).
 
 ## How it was built
 
