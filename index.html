@@ -28,6 +28,8 @@ p{margin:0 0 10px}
 @media(max-width:700px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .note{font-size:14px;color:var(--mut)}
 header .note{color:inherit;opacity:.85;margin-top:16px}
+.hbtns{display:flex;flex-wrap:wrap;gap:10px}
+.hbtns button{background:transparent;color:inherit;border-color:currentColor}
 .main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
 @media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
 .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
@@ -98,7 +100,12 @@ footer{border-top:1px solid var(--line)}
 <div><b id="f-acc">–</b><span id="f-acc-l">Earned each payday</span></div>
 </div>
 <p class="note" id="mode-note">Loading…</p>
-<button id="reset" class="hide" type="button" style="background:transparent;color:inherit;border-color:currentColor">Reset to example</button>
+<div class="hbtns hide" id="local-tools">
+<button id="backup" type="button">Download backup</button>
+<button id="restore" type="button">Restore backup</button>
+<button id="reset" type="button">Reset to example</button>
+<input type="file" id="restore-file" accept=".json,application/json" class="hide">
+</div>
 </div></div></header>
 
 <main>
@@ -429,13 +436,17 @@ $('mine').addEventListener('click', async ev => {
   const before = mine(), next = mine(); next.leave = next.leave.filter(e => e.id !== id);
   if (await saveMe(next)) toast('Time off removed.', () => saveMe(before));
 });
-// Calendar export: build the .ics text (pto-core.js) and download it as a file.
-$('ics').addEventListener('click', () => {
-  const blob = new Blob([PTO.toICS(meP().leave)], { type: 'text/calendar' });
+// Save text as a file: the browser downloads it with the given name.
+function download(name, text, type) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'my-time-off.ics';
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);   // free the memory once the download has started
+}
+// Calendar export: the .ics text is built in pto-core.js.
+$('ics').addEventListener('click', () => {
+  download('my-time-off.ics', PTO.toICS(meP().leave), 'text/calendar');
   toast('Calendar file downloaded. Open it to add your time off to your calendar.');
 });
 $('toast-u').addEventListener('click', () => { const f = undoFn; undoFn = null; $('toast').style.display = 'none'; f && f(); });
@@ -478,12 +489,33 @@ try {
 newCalc();
 const inClaude = !!window.claude?.use;
 $('mode-note').textContent = inClaude ? 'Example team with sample people and dates.' : 'Example team with sample people and dates. Your changes are saved in this browser only.';
-$('reset').classList.toggle('hide', inClaude);
+$('local-tools').classList.toggle('hide', inClaude);
 $('reset').addEventListener('click', () => {
   try { localStorage.removeItem(LS_KEY); } catch {}
   S.people = demoPeople(); S.policy = { ...DEFAULT_POLICY }; newCalc(); renderAll(); toast('Back to the example team.');
 });
 renderAll();
+
+// Backup: the whole team and policy as a JSON file.
+$('backup').addEventListener('click', () => {
+  const text = JSON.stringify(PTO.makeBackup(S.people, S.policy), null, 2);
+  download(`pto-planner-backup-${today()}.json`, text, 'application/json');
+  toast('Backup downloaded.');
+});
+// Restore: pick a file, check it fully (pto-core.js), then replace the data. Undo brings the old data back.
+$('restore').addEventListener('click', () => $('restore-file').click());
+$('restore-file').addEventListener('change', async ev => {
+  const file = ev.target.files[0]; ev.target.value = '';   // clear, so picking the same file again still works
+  if (!file) return;
+  let data;
+  try { data = PTO.readBackup(await file.text()); }
+  catch (e) { toast(`Could not restore: ${e.message}`); return; }
+  const before = { people: S.people, policy: S.policy };
+  const apply = d => { S.people = d.people; S.policy = d.policy; newCalc(); saveLocal(); renderAll(); };
+  apply(data);
+  const n = data.people.reduce((a, p) => a + p.leave.length, 0);
+  toast(`Restored ${data.people.length} ${data.people.length === 1 ? 'person' : 'people'} and ${n} booking${n === 1 ? '' : 's'}.`, () => apply(before));
+});
 
 const setNote = t => { $('mode-note').textContent = t; };
 async function loadNames() {

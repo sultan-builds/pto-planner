@@ -199,3 +199,54 @@ test('toICS: no bookings still gives a valid empty calendar', () => {
   assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n'));
   assert.ok(!ics.includes('BEGIN:VEVENT'));
 });
+
+// ---------- backup ----------
+const TEAM = [
+  { id: 'me', balance: 64, asOf: '2026-12-01', accrual: '', leave: [{ id: 'x', ...leave('2027-03-08', '2027-03-10'), note: 'Trip' }] },
+  { id: 'p1', balance: 12.5, asOf: '2026-12-01', accrual: 6, leave: [] }
+];
+const backupText = (change = b => b) => JSON.stringify(change(PTO.makeBackup(TEAM, policy({ cap: 120 }), NOW)));
+
+test('backup: a saved backup reads back the same team and policy', () => {
+  const b = PTO.makeBackup(TEAM, policy({ cap: 120 }), NOW);
+  assert.equal(b.app, 'pto-planner');
+  assert.equal(b.version, 1);
+  assert.equal(b.exportedAt, '2026-12-15T09:30:00.000Z');
+  const r = PTO.readBackup(backupText());
+  assert.deepEqual(r.people, TEAM);
+  assert.equal(r.policy.cap, 120);
+  assert.deepEqual(r.policy.holidays, ALL_HOLIDAYS);
+});
+
+test('backup: files that are not backups are refused with a clear message', () => {
+  assert.throws(() => PTO.readBackup('not json'), /not JSON/);
+  assert.throws(() => PTO.readBackup('{"people":[]}'), /not a PTO planner backup/);
+  assert.throws(() => PTO.readBackup(backupText(b => ({ ...b, version: 2 }))), /newer version/);
+  assert.throws(() => PTO.readBackup(backupText(b => ({ ...b, people: 'x' }))), /no team/);
+});
+
+test('backup: bad bookings are refused and say which one', () => {
+  const withLeave = e => backupText(b => ({ ...b, people: [{ ...TEAM[0], leave: [e] }] }));
+  assert.throws(() => PTO.readBackup(withLeave(leave('2027-02-30', '2027-03-01'))), /Person 1, booking 1 has an invalid date/);
+  assert.throws(() => PTO.readBackup(withLeave(leave('2027-03-10', '2027-03-08'))), /ends before it starts/);
+  assert.throws(() => PTO.readBackup(withLeave(leave('2027-03-08', '2027-03-08', 'full', 'vacation'))), /unknown type/);
+  assert.throws(() => PTO.readBackup(withLeave(leave('2027-03-08', '2027-03-08', 'hours', 'pto', 0))), /needs a number of hours/);
+});
+
+test('backup: bad people and policies are refused', () => {
+  assert.throws(() => PTO.readBackup(backupText(b => ({ ...b, people: [{ ...TEAM[0], balance: 'lots' }] }))), /no valid balance/);
+  assert.throws(() => PTO.readBackup(backupText(b => ({ ...b, people: [{ ...TEAM[0], id: '' }] }))), /has no id/);
+  assert.throws(() => PTO.readBackup(backupText(b => ({ ...b, policy: { ...b.policy, freq: 'daily' } }))), /pay frequency/);
+});
+
+test('backup: missing policy fields use defaults and unknown holidays are dropped', () => {
+  const r = PTO.readBackup(backupText(b => ({ ...b, policy: { freq: 'monthly', holidays: ['christmas', 'easter'] } })));
+  assert.equal(r.policy.freq, 'monthly');
+  assert.equal(r.policy.hoursPerDay, PTO.DEFAULT_POLICY.hoursPerDay);
+  assert.deepEqual(r.policy.holidays, ['christmas']);
+});
+
+test('backup: long notes are cut to 80 characters', () => {
+  const r = PTO.readBackup(backupText(b => ({ ...b, people: [{ ...TEAM[0], leave: [{ ...leave('2027-03-08', '2027-03-08'), note: 'y'.repeat(200) }] }] })));
+  assert.equal(r.people[0].leave[0].note.length, 80);
+});

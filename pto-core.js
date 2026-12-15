@@ -140,6 +140,56 @@
     return lines.map(icsFold).join('\r\n') + '\r\n';
   }
 
-  const PTO = { pad, iso, P, addD, r2, lastOfMonth, nth, lastWd, obs, HOL, DEFAULT_POLICY, makeCalc, leaveTitle, toICS };
+  // ---------- backup (JSON export and import) ----------
+  // A backup holds the whole team and the policy. The "app" and "version" fields let
+  // readBackup() recognise its own files and, later, upgrade older versions.
+  const BACKUP_VERSION = 1;
+  function makeBackup(people, policy, now = new Date()) {
+    return { app: 'pto-planner', version: BACKUP_VERSION, exportedAt: now.toISOString(), policy, people };
+  }
+
+  // Checks a backup file's text and returns { people, policy } ready to use.
+  // Throws an Error with a plain-English message if anything is wrong, so the page can
+  // show it and keep the current data. Nothing is half-imported.
+  const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const isDate = s => typeof s === 'string' && ISO_RE.test(s) && iso(P(s)) === s;   // also rejects 2027-02-30
+  const isNum = v => v !== '' && v !== null && v !== undefined && Number.isFinite(+v);
+  function readBackup(text) {
+    let data;
+    try { data = JSON.parse(text); } catch { throw new Error('This file is not a valid backup (it is not JSON).'); }
+    if (!data || data.app !== 'pto-planner') throw new Error('This file is not a PTO planner backup.');
+    if (data.version > BACKUP_VERSION) throw new Error('This backup was made by a newer version of the planner.');
+    if (!Array.isArray(data.people)) throw new Error('The backup has no team in it.');
+
+    const people = data.people.map((p, i) => {
+      const who = `Person ${i + 1}`;
+      if (!p || typeof p.id !== 'string' || !p.id) throw new Error(`${who} has no id.`);
+      if (!isNum(p.balance)) throw new Error(`${who} has no valid balance.`);
+      if (!isDate(p.asOf)) throw new Error(`${who} has no valid "as of" date.`);
+      if (p.accrual !== '' && p.accrual != null && !isNum(p.accrual)) throw new Error(`${who} has an invalid accrual.`);
+      const leave = (p.leave || []).map((e, j) => {
+        const what = `${who}, booking ${j + 1}`;
+        if (!isDate(e.start) || !isDate(e.end)) throw new Error(`${what} has an invalid date.`);
+        if (e.end < e.start) throw new Error(`${what} ends before it starts.`);
+        if (!['pto', 'sick', 'oth'].includes(e.type)) throw new Error(`${what} has an unknown type.`);
+        if (!['full', 'half', 'hours'].includes(e.part)) throw new Error(`${what} has an unknown day part.`);
+        if (e.part === 'hours' && !(+e.hours > 0)) throw new Error(`${what} needs a number of hours.`);
+        return { id: String(e.id || `${e.start}-${j}`), start: e.start, end: e.end, part: e.part,
+          hours: +e.hours || 0, type: e.type, note: String(e.note || '').slice(0, 80) };
+      });
+      return { id: p.id, balance: +p.balance, asOf: p.asOf, accrual: p.accrual === '' || p.accrual == null ? '' : +p.accrual, leave };
+    });
+
+    // Missing policy fields fall back to the defaults; unknown holidays are dropped.
+    const raw = data.policy || {};
+    const policy = { ...DEFAULT_POLICY, ...raw };
+    if (!['weekly', 'biweekly', 'semimonthly', 'monthly'].includes(policy.freq)) throw new Error('The policy has an unknown pay frequency.');
+    for (const k of ['accrual', 'cap', 'hoursPerDay', 'yearStart']) if (!isNum(policy[k])) throw new Error(`The policy has an invalid ${k}.`);
+    const keys = HOL.map(([k]) => k);
+    policy.holidays = (Array.isArray(raw.holidays) ? raw.holidays : DEFAULT_POLICY.holidays).filter(k => keys.includes(k));
+    return { people, policy };
+  }
+
+  const PTO = { pad, iso, P, addD, r2, lastOfMonth, nth, lastWd, obs, HOL, DEFAULT_POLICY, makeCalc, leaveTitle, toICS, makeBackup, readBackup };
   if (typeof module !== 'undefined' && module.exports) module.exports = PTO; else globalThis.PTO = PTO;
 })();

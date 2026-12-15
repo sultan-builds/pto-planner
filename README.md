@@ -29,6 +29,7 @@ In the US there is no law requiring paid vacation, so every company sets its own
 - **Booking:** full day, half day or set hours, for PTO, sick or other leave. It shows the cost in hours, your balance afterwards and who else is off.
 - **Balance projection:** walks forward day by day using pay frequency, hours earned per payday, balance cap and year-end carryover. Shows a 12-month bar chart.
 - **Export to calendar:** download your booked time off as an `.ics` file for Google Calendar, Outlook or Apple Calendar.
+- **Backup and restore:** download the whole team and policy as a JSON file and load it back. Files are fully checked first, a bad file is refused with a message saying what is wrong, and a restore can be undone.
 - **US federal holidays:** 11 holidays computed for any year, moved to Friday or Monday when they fall on a weekend. Each company picks which ones it observes.
 - **Ask Claude (optional):** natural-language questions such as "Can I take July 6-10 off?", answered from the data on the page.
 
@@ -40,12 +41,12 @@ There is no build step: one HTML page plus one script.
 open index.html
 ```
 
-Opened directly in a browser (or on GitHub Pages) it runs as a **demo** with an example team. Your changes are saved in that browser's local storage, and a "Reset to example" button clears them. The "Ask Claude" box is hidden.
+Opened directly in a browser (or on GitHub Pages) it runs as a **demo** with an example team. Your changes are saved in that browser's local storage. "Download backup" and "Restore backup" move them to another browser, and "Reset to example" clears them. The "Ask Claude" box is hidden.
 
 ## Project structure
 
 - `index.html`: the page (layout, styles, rendering and saving)
-- `pto-core.js`: the maths, with no page code: dates, US federal holidays, hours per booking, the balance projection and the `.ics` export
+- `pto-core.js`: the maths, with no page code: dates, US federal holidays, hours per booking, the balance projection, the `.ics` export and backup checking
 - `tests/pto-core.test.js`: unit tests for `pto-core.js`
 - `.github/workflows/test.yml`: runs the tests on every push
 
@@ -57,7 +58,7 @@ Needs Node.js 18 or newer; nothing to install.
 npm test
 ```
 
-The tests cover holiday dates (including weekend moves such as New Year's Day 2028 being observed on Dec 31, 2027), the cost of full, half and hourly days, weekly / biweekly / twice-monthly / monthly accrual, the balance cap, year-start carryover, negative balances, and the `.ics` calendar export (escaping, line folding, all-day end dates).
+The tests cover holiday dates (including weekend moves such as New Year's Day 2028 being observed on Dec 31, 2027), the cost of full, half and hourly days, weekly / biweekly / twice-monthly / monthly accrual, the balance cap, year-start carryover, negative balances, the `.ics` calendar export (escaping, line folding, all-day end dates), and reading backup files (bad dates, unknown types, files from newer versions).
 
 ## How it was built
 
