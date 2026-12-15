@@ -66,6 +66,8 @@ table.tl{border-collapse:separate;border-spacing:2px;width:100%;min-width:720px;
 ul.plain{list-style:none;padding:0;margin:0}
 ul.plain li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 ul.plain li div{flex:1}
+ul.plain li.editing{background:var(--soft);outline:2px solid var(--pru);border-radius:8px;padding-inline:8px}
+#bk.editing{outline:2px solid var(--pru)}
 .dot{width:12px;height:12px;border-radius:3px;flex:none}
 .grid3{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
 @media(max-width:900px){.grid3{grid-template-columns:minmax(0,1fr)}}
@@ -122,7 +124,7 @@ footer{border-top:1px solid var(--line)}
 </div>
 
 <form class="panel" id="bk" novalidate>
-<h2>Book time off</h2>
+<h2 id="bk-title">Book time off</h2>
 <div class="row2">
 <div><label for="bk-start">First day</label><input type="date" id="bk-start" required></div>
 <div><label for="bk-end">Last day</label><input type="date" id="bk-end" required></div>
@@ -135,6 +137,7 @@ footer{border-top:1px solid var(--line)}
 <label for="bk-note">Note (optional)</label><input id="bk-note" maxlength="80" placeholder="Family trip">
 <div class="check" id="bk-check" aria-live="polite"><p class="note">Pick dates to see the cost, your balance after, and who else is off.</p></div>
 <button class="pri" id="bk-save" type="submit" style="width:100%;margin-top:12px">Add to calendar</button>
+<button id="bk-cancel" type="button" class="hide" style="width:100%;margin-top:8px">Cancel editing</button>
 </form>
 </div></section>
 
@@ -297,12 +300,15 @@ function renderTimeline() {
 }
 
 // ---------- booking form check ----------
+let editing = null;   // id of the booking being edited, or null when adding a new one
+// My data without the booking being edited: the form's draft replaces it in the check.
+const meForCheck = () => { const p = meP(); return editing ? { ...p, leave: (p.leave || []).filter(e => e.id !== editing) } : p; };
 function renderCheck() {
   const req = pending(), box = $('bk-check');
   $('bk-hours-w').classList.toggle('hide', $('bk-part').value !== 'hours');
   if (!req) { box.innerHTML = '<p class="note">Pick dates to see the cost, your balance after, and who else is off.</p>'; return; }
   const cost = Object.values(hoursMap([req])).reduce((a, h) => a + h, 0);
-  const p = meP(), after = simulate(p, req.end, req), low = calc.lowPoint(p, req);
+  const p = meForCheck(), after = simulate(p, req.end, req), low = calc.lowPoint(p, req);
   const clashes = [];
   const reqDays = hoursMap([req]);
   for (const o of S.people) if (o.id !== S.me) {
@@ -329,9 +335,10 @@ function renderBars() {
   const t0 = today(), list = [...(p.leave || [])].sort((a, b) => a.start.localeCompare(b.start));
   const col = { pto: 'var(--pru)', sick: 'var(--sick)', oth: 'var(--oth)' };
   for (const id of ["ics", "ics-note"]) $(id).classList.toggle("hide", !list.length);
+  if (editing && !list.some(e => e.id === editing)) stopEditing();
   $('mine').innerHTML = list.length ? list.map(e => {
     const h = Object.values(hoursMap([e])).reduce((a, x) => a + x, 0);
-    return `<li><span class="dot" style="background:${col[e.type] || col.oth}"></span><div><b>${fmtD(e.start)}${e.end !== e.start ? ' – ' + fmtD(e.end) : ''}</b>${e.end < t0 ? ' <span class="note">(past)</span>' : ''}<br><span class="note">${e.type === 'pto' ? r2(h) + ' h PTO' : e.type === 'sick' ? 'Sick' : 'Other'}${e.note ? ' · ' + esc(e.note) : ''}</span></div><button data-del="${esc(e.id)}" aria-label="Remove">Remove</button></li>`;
+    return `<li${e.id === editing ? ' class="editing"' : ''}><span class="dot" style="background:${col[e.type] || col.oth}"></span><div><b>${fmtD(e.start)}${e.end !== e.start ? ' – ' + fmtD(e.end) : ''}</b>${e.end < t0 ? ' <span class="note">(past)</span>' : ''}<br><span class="note">${e.type === 'pto' ? r2(h) + ' h PTO' : e.type === 'sick' ? 'Sick' : 'Other'}${e.note ? ' · ' + esc(e.note) : ''}</span></div><button data-edit="${esc(e.id)}" aria-label="Edit ${esc(fmtD(e.start))}">Edit</button><button data-del="${esc(e.id)}" aria-label="Remove ${esc(fmtD(e.start))}">Remove</button></li>`;
   }).join('') : '<li><div class="note">Nothing booked yet. Pick dates in the form above.</div></li>';
 }
 
@@ -425,13 +432,42 @@ $('bk').addEventListener('submit', async ev => {
   const req = pending();
   if (!req) { $('bk-check').innerHTML = '<p class="warn">Choose a first day, and a last day on or after it.</p>'; return; }
   if (req.part === 'hours' && !(req.hours > 0)) { $('bk-check').innerHTML = '<p class="warn">Enter how many hours per day.</p>'; return; }
-  const next = mine(); req.id = Math.random().toString(36).slice(2, 10); next.leave.push(req);
+  const before = mine(), next = mine(), wasEditing = editing;
+  // Editing keeps the booking's id, so upsertLeave replaces it; a new booking gets a new id.
+  req.id = editing || Math.random().toString(36).slice(2, 10);
+  next.leave = PTO.upsertLeave(next.leave, req);
   $('bk-save').disabled = true;
   const ok = await saveMe(next);
   $('bk-save').disabled = false;
-  if (ok) { $('bk-start').value = ''; $('bk-end').value = ''; $('bk-note').value = ''; renderAll(); toast(`Added ${fmtD(req.start)}${req.end !== req.start ? '–' + fmtD(req.end) : ''}.`); }
+  if (!ok) return;
+  stopEditing(); renderAll();
+  const when = `${fmtD(req.start)}${req.end !== req.start ? '–' + fmtD(req.end) : ''}`;
+  if (wasEditing) toast(`Updated to ${when}.`, () => saveMe(before)); else toast(`Added ${when}.`);
 });
+// Fill the form with a booking and switch it to edit mode.
+function startEditing(id) {
+  const e = (meP().leave || []).find(x => x.id === id); if (!e) return;
+  editing = id;
+  $('bk-start').value = e.start; $('bk-end').value = e.end; $('bk-part').value = e.part;
+  $('bk-hours').value = e.hours || 4; $('bk-type').value = e.type; $('bk-note').value = e.note || '';
+  $('bk-title').textContent = 'Edit time off'; $('bk-save').textContent = 'Save changes';
+  $('bk-cancel').classList.remove('hide'); $('bk').classList.add('editing');
+  const d = P(e.start); S.month = new Date(d.getFullYear(), d.getMonth(), 1);
+  renderAll();
+  $('bk').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('bk-start').focus({ preventScroll: true });
+}
+// Back to "add a new booking", with an empty form.
+function stopEditing() {
+  editing = null;
+  for (const id of ['bk-start', 'bk-end', 'bk-note']) $(id).value = '';
+  $('bk-part').value = 'full'; $('bk-type').value = 'pto';
+  $('bk-title').textContent = 'Book time off'; $('bk-save').textContent = 'Add to calendar';
+  $('bk-cancel').classList.add('hide'); $('bk').classList.remove('editing');
+}
+$('bk-cancel').addEventListener('click', () => { stopEditing(); renderAll(); });
 $('mine').addEventListener('click', async ev => {
+  const editId = ev.target.closest('[data-edit]')?.dataset.edit;
+  if (editId) { startEditing(editId); return; }
   const id = ev.target.closest('[data-del]')?.dataset.del; if (!id) return;
   const before = mine(), next = mine(); next.leave = next.leave.filter(e => e.id !== id);
   if (await saveMe(next)) toast('Time off removed.', () => saveMe(before));

@@ -27,6 +27,7 @@ In the US there is no law requiring paid vacation, so every company sets its own
 
 - **Team timeline:** a month view of who is off, with weekends, company holidays and clashes with your request marked.
 - **Booking:** full day, half day or set hours, for PTO, sick or other leave. It shows the cost in hours, your balance afterwards and who else is off.
+- **Editing:** change any booking from your list; the check counts the new version instead of the old one, and a change can be undone.
 - **Balance projection:** walks forward day by day using pay frequency, hours earned per payday, balance cap and year-end carryover. Shows a 12-month bar chart.
 - **Export to calendar:** download your booked time off as an `.ics` file for Google Calendar, Outlook or Apple Calendar.
 - **Backup and restore:** download the whole team and policy as a JSON file and load it back. Files are fully checked first, a bad file is refused with a message saying what is wrong, and a restore can be undone.

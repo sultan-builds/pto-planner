@@ -250,3 +250,19 @@ test('backup: long notes are cut to 80 characters', () => {
   const r = PTO.readBackup(backupText(b => ({ ...b, people: [{ ...TEAM[0], leave: [{ ...leave('2027-03-08', '2027-03-08'), note: 'y'.repeat(200) }] }] })));
   assert.equal(r.people[0].leave[0].note.length, 80);
 });
+
+// ---------- editing bookings ----------
+test('upsertLeave: replaces the booking with the same id, in the same place', () => {
+  const list = [{ id: 'a', ...leave('2027-01-04', '2027-01-04') }, { id: 'b', ...leave('2027-02-01', '2027-02-05') }, { id: 'c', ...leave('2027-03-01', '2027-03-01') }];
+  const edited = { id: 'b', ...leave('2027-02-08', '2027-02-09', 'half'), note: 'Moved' };
+  const out = PTO.upsertLeave(list, edited);
+  assert.deepEqual(out.map(e => e.id), ['a', 'b', 'c']);
+  assert.deepEqual(out[1], edited);
+  assert.equal(list[1].start, '2027-02-01', 'the original list is not changed (needed for Undo)');
+});
+
+test('upsertLeave: a booking with a new id is added at the end', () => {
+  const out = PTO.upsertLeave([{ id: 'a', ...leave('2027-01-04', '2027-01-04') }], { id: 'z', ...leave('2027-05-03', '2027-05-03') });
+  assert.deepEqual(out.map(e => e.id), ['a', 'z']);
+  assert.deepEqual(PTO.upsertLeave(undefined, { id: 'z' }).map(e => e.id), ['z']);
+});

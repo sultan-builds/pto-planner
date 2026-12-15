@@ -140,6 +140,16 @@
     return lines.map(icsFold).join('\r\n') + '\r\n';
   }
 
+  // ---------- editing bookings ----------
+  // Returns a new list where the booking with entry.id is replaced by entry (same place
+  // in the list). If no booking has that id, entry is added at the end. The input list
+  // is not changed, so the old list can be kept for Undo.
+  function upsertLeave(list, entry) {
+    const out = [...(list || [])], i = out.findIndex(e => e.id === entry.id);
+    if (i >= 0) out[i] = entry; else out.push(entry);
+    return out;
+  }
+
   // ---------- backup (JSON export and import) ----------
   // A backup holds the whole team and the policy. The "app" and "version" fields let
   // readBackup() recognise its own files and, later, upgrade older versions.
@@ -190,6 +200,6 @@
     return { people, policy };
   }
 
-  const PTO = { pad, iso, P, addD, r2, lastOfMonth, nth, lastWd, obs, HOL, DEFAULT_POLICY, makeCalc, leaveTitle, toICS, makeBackup, readBackup };
+  const PTO = { pad, iso, P, addD, r2, lastOfMonth, nth, lastWd, obs, HOL, DEFAULT_POLICY, makeCalc, leaveTitle, toICS, makeBackup, readBackup, upsertLeave };
   if (typeof module !== 'undefined' && module.exports) module.exports = PTO; else globalThis.PTO = PTO;
 })();
