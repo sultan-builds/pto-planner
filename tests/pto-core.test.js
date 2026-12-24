@@ -11,21 +11,21 @@ const leave = (start, end, part = 'full', type = 'pto', hours = 4) => ({ start, 
 
 test('holidays: fixed and floating dates', () => {
   const c = calcFor();
-  assert.equal(c.holidayName('2026-11-26'), 'Thanksgiving');       // 4th Thursday of November
-  assert.equal(c.holidayName('2026-05-25'), 'Memorial Day');       // last Monday of May
+  assert.equal(c.holidayName('2026-11-26'), 'Thanksgiving'); // 4th Thursday of November
+  assert.equal(c.holidayName('2026-05-25'), 'Memorial Day'); // last Monday of May
   assert.equal(c.holidayName('2027-01-18'), 'Martin Luther King Jr. Day'); // 3rd Monday of January
-  assert.equal(c.holidayName('2026-09-07'), 'Labor Day');          // 1st Monday of September
-  assert.equal(c.holidayName('2026-11-19'), null);                 // a normal Thursday
+  assert.equal(c.holidayName('2026-09-07'), 'Labor Day'); // 1st Monday of September
+  assert.equal(c.holidayName('2026-11-19'), null); // a normal Thursday
 });
 
 test('holidays: weekend dates move to Friday or Monday', () => {
   const c = calcFor();
-  assert.equal(c.holidayName('2026-07-03'), 'Independence Day');   // July 4 2026 is a Saturday
+  assert.equal(c.holidayName('2026-07-03'), 'Independence Day'); // July 4 2026 is a Saturday
   assert.equal(c.holidayName('2026-07-04'), null);
-  assert.equal(c.holidayName('2027-12-24'), 'Christmas Day');      // Dec 25 2027 is a Saturday
-  assert.equal(c.holidayName('2027-12-31'), "New Year's Day");     // Jan 1 2028 is a Saturday: observed the year before
+  assert.equal(c.holidayName('2027-12-24'), 'Christmas Day'); // Dec 25 2027 is a Saturday
+  assert.equal(c.holidayName('2027-12-31'), "New Year's Day"); // Jan 1 2028 is a Saturday: observed the year before
   assert.equal(c.holidayName('2028-01-01'), null);
-  assert.equal(c.holidayName('2034-07-04'), 'Independence Day');   // a Tuesday: stays put
+  assert.equal(c.holidayName('2034-07-04'), 'Independence Day'); // a Tuesday: stays put
 });
 
 test('holidays: only the ones the company observes', () => {
@@ -43,16 +43,19 @@ test('holidays: work for any year, not only the years around today', () => {
 
 test('holidays: upcoming list is sorted and starts on the given date', () => {
   const c = calcFor({ holidays: ['christmas', 'newyear', 'mlk'] });
-  assert.deepEqual(c.upcomingHolidays('2026-12-14', 3),
-    ['2026-12-25 Christmas Day', '2027-01-01 New Year\'s Day', '2027-01-18 Martin Luther King Jr. Day']);
+  assert.deepEqual(c.upcomingHolidays('2026-12-14', 3), [
+    '2026-12-25 Christmas Day',
+    "2027-01-01 New Year's Day",
+    '2027-01-18 Martin Luther King Jr. Day',
+  ]);
 });
 
 test('isWork: weekends and holidays are not work days', () => {
   const c = calcFor();
-  assert.equal(c.isWork('2026-12-14'), true);   // Monday
-  assert.equal(c.isWork('2026-12-19'), false);  // Saturday
-  assert.equal(c.isWork('2026-12-20'), false);  // Sunday
-  assert.equal(c.isWork('2026-12-25'), false);  // Christmas
+  assert.equal(c.isWork('2026-12-14'), true); // Monday
+  assert.equal(c.isWork('2026-12-19'), false); // Saturday
+  assert.equal(c.isWork('2026-12-20'), false); // Sunday
+  assert.equal(c.isWork('2026-12-25'), false); // Christmas
 });
 
 test('hoursMap: full, half and set-hours days', () => {
@@ -60,7 +63,9 @@ test('hoursMap: full, half and set-hours days', () => {
   assert.deepEqual(c.hoursMap([leave('2026-12-14', '2026-12-15')]), { '2026-12-14': 8, '2026-12-15': 8 });
   assert.deepEqual(c.hoursMap([leave('2026-12-14', '2026-12-14', 'half')]), { '2026-12-14': 4 });
   assert.deepEqual(c.hoursMap([leave('2026-12-14', '2026-12-14', 'hours', 'pto', 3)]), { '2026-12-14': 3 });
-  assert.deepEqual(calcFor({ hoursPerDay: 7.5 }).hoursMap([leave('2026-12-14', '2026-12-14', 'half')]), { '2026-12-14': 3.75 });
+  assert.deepEqual(calcFor({ hoursPerDay: 7.5 }).hoursMap([leave('2026-12-14', '2026-12-14', 'half')]), {
+    '2026-12-14': 3.75,
+  });
 });
 
 test('hoursMap: weekends and holidays cost nothing', () => {
@@ -72,7 +77,11 @@ test('hoursMap: weekends and holidays cost nothing', () => {
 
 test('hoursMap: sick and other leave are left out when counting PTO', () => {
   const c = calcFor();
-  const list = [leave('2026-12-14', '2026-12-14', 'full', 'sick'), leave('2026-12-15', '2026-12-15', 'full', 'oth'), leave('2026-12-16', '2026-12-16')];
+  const list = [
+    leave('2026-12-14', '2026-12-14', 'full', 'sick'),
+    leave('2026-12-15', '2026-12-15', 'full', 'oth'),
+    leave('2026-12-16', '2026-12-16'),
+  ];
   assert.deepEqual(c.hoursMap(list, true), { '2026-12-16': 8 });
   assert.equal(Object.keys(c.hoursMap(list)).length, 3);
 });
@@ -106,7 +115,10 @@ test('simulate: carryover cuts the balance when the leave year starts', () => {
   assert.equal(c.simulate(p, '2027-12-31').bal, 100);
   assert.equal(c.simulate(p, '2028-01-01').bal, 40);
   // Blank carryover means everything carries over
-  assert.equal(calcFor({ freq: 'monthly', accrual: 0, cap: 0, carry: '' }).simulate(p, '2028-01-01').bal, 100);
+  assert.equal(
+    calcFor({ freq: 'monthly', accrual: 0, cap: 0, carry: '' }).simulate(p, '2028-01-01').bal,
+    100,
+  );
   // A July leave year cuts on July 1 instead
   const july = calcFor({ freq: 'monthly', accrual: 0, cap: 0, carry: 40, yearStart: 7 });
   assert.equal(july.simulate(person({ balance: 100, asOf: '2027-06-01' }), '2027-07-01').bal, 40);
@@ -154,7 +166,7 @@ test('yearEnd: last day of the current leave year', () => {
 });
 
 // ---------- calendar export ----------
-const NOW = new Date(Date.UTC(2026, 11, 15, 9, 30, 0));   // fixed DTSTAMP for the tests
+const NOW = new Date(Date.UTC(2026, 11, 15, 9, 30, 0)); // fixed DTSTAMP for the tests
 
 test('toICS: a valid calendar with one all-day event per booking', () => {
   const ics = PTO.toICS([{ id: 'a1', ...leave('2027-03-08', '2027-03-10') }], NOW);
@@ -166,7 +178,7 @@ test('toICS: a valid calendar with one all-day event per booking', () => {
   assert.ok(lines.includes('UID:a1@pto-planner'));
   assert.ok(lines.includes('DTSTAMP:20261215T093000Z'));
   assert.ok(lines.includes('DTSTART;VALUE=DATE:20270308'));
-  assert.ok(lines.includes('DTEND;VALUE=DATE:20270311'));   // end is the day after the last day
+  assert.ok(lines.includes('DTEND;VALUE=DATE:20270311')); // end is the day after the last day
   assert.ok(lines.includes('SUMMARY:PTO'));
 });
 
@@ -183,7 +195,10 @@ test('toICS: titles show the leave type and part of the day', () => {
 });
 
 test('toICS: special characters in notes are escaped', () => {
-  const ics = PTO.toICS([{ id: 'c', ...leave('2027-01-04', '2027-01-04'), note: 'Paris, France; back\\Monday' }], NOW);
+  const ics = PTO.toICS(
+    [{ id: 'c', ...leave('2027-01-04', '2027-01-04'), note: 'Paris, France; back\\Monday' }],
+    NOW,
+  );
   assert.ok(ics.includes('SUMMARY:PTO · Paris\\, France\\; back\\\\Monday'));
 });
 
@@ -202,10 +217,17 @@ test('toICS: no bookings still gives a valid empty calendar', () => {
 
 // ---------- backup ----------
 const TEAM = [
-  { id: 'me', balance: 64, asOf: '2026-12-01', accrual: '', leave: [{ id: 'x', ...leave('2027-03-08', '2027-03-10'), note: 'Trip' }] },
-  { id: 'p1', balance: 12.5, asOf: '2026-12-01', accrual: 6, leave: [] }
+  {
+    id: 'me',
+    balance: 64,
+    asOf: '2026-12-01',
+    accrual: '',
+    leave: [{ id: 'x', ...leave('2027-03-08', '2027-03-10'), note: 'Trip' }],
+  },
+  { id: 'p1', balance: 12.5, asOf: '2026-12-01', accrual: 6, leave: [] },
 ];
-const backupText = (change = b => b) => JSON.stringify(change(PTO.makeBackup(TEAM, policy({ cap: 120 }), NOW)));
+const backupText = (change = (b) => b) =>
+  JSON.stringify(change(PTO.makeBackup(TEAM, policy({ cap: 120 }), NOW)));
 
 test('backup: a saved backup reads back the same team and policy', () => {
   const b = PTO.makeBackup(TEAM, policy({ cap: 120 }), NOW);
@@ -221,48 +243,89 @@ test('backup: a saved backup reads back the same team and policy', () => {
 test('backup: files that are not backups are refused with a clear message', () => {
   assert.throws(() => PTO.readBackup('not json'), /not JSON/);
   assert.throws(() => PTO.readBackup('{"people":[]}'), /not a PTO planner backup/);
-  assert.throws(() => PTO.readBackup(backupText(b => ({ ...b, version: 2 }))), /newer version/);
-  assert.throws(() => PTO.readBackup(backupText(b => ({ ...b, people: 'x' }))), /no team/);
+  assert.throws(() => PTO.readBackup(backupText((b) => ({ ...b, version: 2 }))), /newer version/);
+  assert.throws(() => PTO.readBackup(backupText((b) => ({ ...b, people: 'x' }))), /no team/);
 });
 
 test('backup: bad bookings are refused and say which one', () => {
-  const withLeave = e => backupText(b => ({ ...b, people: [{ ...TEAM[0], leave: [e] }] }));
-  assert.throws(() => PTO.readBackup(withLeave(leave('2027-02-30', '2027-03-01'))), /Person 1, booking 1 has an invalid date/);
+  const withLeave = (e) => backupText((b) => ({ ...b, people: [{ ...TEAM[0], leave: [e] }] }));
+  assert.throws(
+    () => PTO.readBackup(withLeave(leave('2027-02-30', '2027-03-01'))),
+    /Person 1, booking 1 has an invalid date/,
+  );
   assert.throws(() => PTO.readBackup(withLeave(leave('2027-03-10', '2027-03-08'))), /ends before it starts/);
-  assert.throws(() => PTO.readBackup(withLeave(leave('2027-03-08', '2027-03-08', 'full', 'vacation'))), /unknown type/);
-  assert.throws(() => PTO.readBackup(withLeave(leave('2027-03-08', '2027-03-08', 'hours', 'pto', 0))), /needs a number of hours/);
+  assert.throws(
+    () => PTO.readBackup(withLeave(leave('2027-03-08', '2027-03-08', 'full', 'vacation'))),
+    /unknown type/,
+  );
+  assert.throws(
+    () => PTO.readBackup(withLeave(leave('2027-03-08', '2027-03-08', 'hours', 'pto', 0))),
+    /needs a number of hours/,
+  );
 });
 
 test('backup: bad people and policies are refused', () => {
-  assert.throws(() => PTO.readBackup(backupText(b => ({ ...b, people: [{ ...TEAM[0], balance: 'lots' }] }))), /no valid balance/);
-  assert.throws(() => PTO.readBackup(backupText(b => ({ ...b, people: [{ ...TEAM[0], id: '' }] }))), /has no id/);
-  assert.throws(() => PTO.readBackup(backupText(b => ({ ...b, policy: { ...b.policy, freq: 'daily' } }))), /pay frequency/);
+  assert.throws(
+    () => PTO.readBackup(backupText((b) => ({ ...b, people: [{ ...TEAM[0], balance: 'lots' }] }))),
+    /no valid balance/,
+  );
+  assert.throws(
+    () => PTO.readBackup(backupText((b) => ({ ...b, people: [{ ...TEAM[0], id: '' }] }))),
+    /has no id/,
+  );
+  assert.throws(
+    () => PTO.readBackup(backupText((b) => ({ ...b, policy: { ...b.policy, freq: 'daily' } }))),
+    /pay frequency/,
+  );
 });
 
 test('backup: missing policy fields use defaults and unknown holidays are dropped', () => {
-  const r = PTO.readBackup(backupText(b => ({ ...b, policy: { freq: 'monthly', holidays: ['christmas', 'easter'] } })));
+  const r = PTO.readBackup(
+    backupText((b) => ({ ...b, policy: { freq: 'monthly', holidays: ['christmas', 'easter'] } })),
+  );
   assert.equal(r.policy.freq, 'monthly');
   assert.equal(r.policy.hoursPerDay, PTO.DEFAULT_POLICY.hoursPerDay);
   assert.deepEqual(r.policy.holidays, ['christmas']);
 });
 
 test('backup: long notes are cut to 80 characters', () => {
-  const r = PTO.readBackup(backupText(b => ({ ...b, people: [{ ...TEAM[0], leave: [{ ...leave('2027-03-08', '2027-03-08'), note: 'y'.repeat(200) }] }] })));
+  const r = PTO.readBackup(
+    backupText((b) => ({
+      ...b,
+      people: [{ ...TEAM[0], leave: [{ ...leave('2027-03-08', '2027-03-08'), note: 'y'.repeat(200) }] }],
+    })),
+  );
   assert.equal(r.people[0].leave[0].note.length, 80);
 });
 
 // ---------- editing bookings ----------
 test('upsertLeave: replaces the booking with the same id, in the same place', () => {
-  const list = [{ id: 'a', ...leave('2027-01-04', '2027-01-04') }, { id: 'b', ...leave('2027-02-01', '2027-02-05') }, { id: 'c', ...leave('2027-03-01', '2027-03-01') }];
+  const list = [
+    { id: 'a', ...leave('2027-01-04', '2027-01-04') },
+    { id: 'b', ...leave('2027-02-01', '2027-02-05') },
+    { id: 'c', ...leave('2027-03-01', '2027-03-01') },
+  ];
   const edited = { id: 'b', ...leave('2027-02-08', '2027-02-09', 'half'), note: 'Moved' };
   const out = PTO.upsertLeave(list, edited);
-  assert.deepEqual(out.map(e => e.id), ['a', 'b', 'c']);
+  assert.deepEqual(
+    out.map((e) => e.id),
+    ['a', 'b', 'c'],
+  );
   assert.deepEqual(out[1], edited);
   assert.equal(list[1].start, '2027-02-01', 'the original list is not changed (needed for Undo)');
 });
 
 test('upsertLeave: a booking with a new id is added at the end', () => {
-  const out = PTO.upsertLeave([{ id: 'a', ...leave('2027-01-04', '2027-01-04') }], { id: 'z', ...leave('2027-05-03', '2027-05-03') });
-  assert.deepEqual(out.map(e => e.id), ['a', 'z']);
-  assert.deepEqual(PTO.upsertLeave(undefined, { id: 'z' }).map(e => e.id), ['z']);
+  const out = PTO.upsertLeave([{ id: 'a', ...leave('2027-01-04', '2027-01-04') }], {
+    id: 'z',
+    ...leave('2027-05-03', '2027-05-03'),
+  });
+  assert.deepEqual(
+    out.map((e) => e.id),
+    ['a', 'z'],
+  );
+  assert.deepEqual(
+    PTO.upsertLeave(undefined, { id: 'z' }).map((e) => e.id),
+    ['z'],
+  );
 });

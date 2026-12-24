@@ -11,8 +11,8 @@ A single-page team PTO (paid time off) planner for US companies. See who is off,
 <details>
 <summary>More screenshots</summary>
 
-| Desktop | Phone |
-|---|---|
+| Desktop                         | Phone                                |
+| ------------------------------- | ------------------------------------ |
 | ![Desktop view](screenshot.png) | ![Phone view](screenshot-mobile.png) |
 
 </details>
