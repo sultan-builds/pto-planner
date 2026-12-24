@@ -8,7 +8,7 @@
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
     );
   // Date helpers, holidays and balance maths live in pto-core.js (tested in tests/).
-  const { iso, P, addD, r2, HOL } = PTO;
+  const { iso, P, addD, r2, ALL_HOL } = PTO;
   const today = () => iso(new Date());
   const MONTHS = [
     'January',
@@ -82,9 +82,10 @@
 
   // ---------- balance maths ----------
   const hpd = () => calc.hpd();
-  const hoursMap = (leave, onlyPto) => calc.hoursMap(leave, onlyPto);
+  const hoursMap = (leave, type) => calc.hoursMap(leave, type);
   const accrualOf = (p) => calc.accrualOf(p);
-  const simulate = (p, until, extra) => calc.simulate(p, until, extra);
+  const simulate = (p, until, extra, type) => calc.simulate(p, until, extra, type);
+  const sum = (map) => Object.values(map).reduce((total, h) => total + h, 0);
   const yearEnd = () => calc.yearEnd();
   const fmtH = (h) => {
     const d = r2(h / hpd());
@@ -98,7 +99,7 @@
       ye = yearEnd();
     const now = simulate(p, t),
       end = simulate(p, ye);
-    const ahead = Object.entries(hoursMap(p.leave, true))
+    const ahead = Object.entries(hoursMap(p.leave, 'pto'))
       .filter(([s]) => s > t)
       .reduce((a, [, h]) => a + h, 0);
     $('f-now').textContent = `${r2(now.bal)} h`;
@@ -113,6 +114,13 @@
       monthly: 'Earned each month',
     };
     $('f-acc-l').textContent = fq[S.policy.freq] || 'Earned each payday';
+    if (S.policy.method === 'worked') {
+      $('f-acc').textContent = '1 h';
+      $('f-acc-l').textContent = `Earned per ${S.policy.perHours} hours worked`;
+    }
+    $('f-sick-w').classList.toggle('hide', !S.policy.sickOn);
+    $('f-sick-w').parentElement.classList.toggle('five', S.policy.sickOn);
+    if (S.policy.sickOn) $('f-sick').textContent = `${simulate(p, t, null, 'sick').bal} h`;
   }
 
   // ---------- timeline ----------
@@ -120,7 +128,9 @@
     // the request being drafted in the form, if dates are set
     const s = $('bk-start').value,
       e = $('bk-end').value || s;
-    if (!s || e < s) return null;
+    // While a year is being typed the field briefly holds dates like 0002-03-01: ignore those,
+    // and anything longer than a year, so the day-by-day maths stays fast.
+    if (!PTO.isDate(s) || !PTO.isDate(e) || e < s || (P(e) - P(s)) / 864e5 > 366) return null;
     return {
       start: s,
       end: e,
@@ -192,10 +202,13 @@
         '<p class="note">Pick dates to see the cost, your balance after, and who else is off.</p>';
       return;
     }
-    const cost = Object.values(hoursMap([req])).reduce((a, h) => a + h, 0);
-    const p = meForCheck(),
-      after = simulate(p, req.end, req),
-      low = calc.lowPoint(p, req);
+    const cost = sum(hoursMap([req]));
+    const p = meForCheck();
+    // Which balance the request uses: PTO, the separate sick balance, or none.
+    const type = req.type === 'sick' && S.policy.sickOn ? 'sick' : 'pto';
+    const uses = req.type === type;
+    const after = simulate(p, req.end, req, type);
+    const low = calc.lowPoint(p, req, type);
     const clashes = [];
     const reqDays = hoursMap([req]);
     for (const o of S.people)
@@ -206,16 +219,19 @@
             `${nameOf(o.id)} (${ds.length === 1 ? fmtD(ds[0]) : fmtD(ds[0]) + '–' + fmtD(ds[ds.length - 1])})`,
           );
       }
-    let h = `<p class="note">This request uses</p><p class="big">${req.type === 'pto' ? fmtH(cost) : '0 h of PTO'}</p>`;
-    if (req.type !== 'pto')
+    const label = type === 'sick' ? 'Sick balance' : 'Balance';
+    let h = `<p class="note">This request uses</p><p class="big">${uses ? fmtH(cost) : '0 h of PTO'}</p>`;
+    if (!uses)
       h += `<p class="note">${req.type === 'sick' ? 'Sick' : 'Other'} time shows on the calendar but doesn't use PTO here.</p>`;
-    h += `<p>Balance after ${fmtD(req.end)}: <b class="${after.bal < 0 ? 'warn' : ''}">${after.bal} h</b></p>`;
+    h += `<p>${label} after ${fmtD(req.end)}: <b class="${after.bal < 0 ? 'warn' : ''}">${after.bal} h</b></p>`;
+    if (calc.inWaitingPeriod(p, req))
+      h += `<p class="warn">New hires can't use PTO yet: yours starts on ${fmtD(calc.ptoFrom(p))}, ${calc.ptoFrom(p).slice(0, 4)}.</p>`;
     if (low.v < 0)
-      h += `<p class="warn">Your balance goes below zero on ${fmtD(low.d)} (${r2(low.v)} h). Ask your manager whether negative PTO is allowed.</p>`;
+      h += `<p class="warn">Your ${type === 'sick' ? 'sick ' : ''}balance goes below zero on ${fmtD(low.d)} (${r2(low.v)} h). Ask your manager whether ${type === 'sick' ? 'a negative balance' : 'negative PTO'} is allowed.</p>`;
     h += clashes.length
       ? `<p class="warn">Also off: ${esc(clashes.join(', '))}</p>`
       : `<p>No one else is off on these days.</p>`;
-    if (!cost && req.type === 'pto') h += `<p class="note">These dates are weekends or company holidays.</p>`;
+    if (!cost && uses) h += `<p class="note">These dates are weekends or company holidays.</p>`;
     box.innerHTML = h;
   }
 
@@ -250,35 +266,92 @@
     $('mine').innerHTML = list.length
       ? list
           .map((e) => {
-            const h = Object.values(hoursMap([e])).reduce((a, x) => a + x, 0);
-            return `<li${e.id === editing ? ' class="editing"' : ''}><span class="dot" style="background:${col[e.type] || col.oth}"></span><div><b>${fmtD(e.start)}${e.end !== e.start ? ' – ' + fmtD(e.end) : ''}</b>${e.end < t0 ? ' <span class="note">(past)</span>' : ''}<br><span class="note">${e.type === 'pto' ? r2(h) + ' h PTO' : e.type === 'sick' ? 'Sick' : 'Other'}${e.note ? ' · ' + esc(e.note) : ''}</span></div><button data-edit="${esc(e.id)}" aria-label="Edit ${esc(fmtD(e.start))}">Edit</button><button data-del="${esc(e.id)}" aria-label="Remove ${esc(fmtD(e.start))}">Remove</button></li>`;
+            const h = sum(hoursMap([e]));
+            return `<li${e.id === editing ? ' class="editing"' : ''}><span class="dot" style="background:${col[e.type] || col.oth}"></span><div><b>${fmtD(e.start)}${e.end !== e.start ? ' – ' + fmtD(e.end) : ''}</b>${e.end < t0 ? ' <span class="note">(past)</span>' : ''}<br><span class="note">${e.type === 'pto' ? r2(h) + ' h PTO' : e.type === 'sick' ? r2(h) + ' h sick' : 'Other'}${e.note ? ' · ' + esc(e.note) : ''}</span></div><button data-edit="${esc(e.id)}" aria-label="Edit ${esc(fmtD(e.start))}">Edit</button><button data-del="${esc(e.id)}" aria-label="Remove ${esc(fmtD(e.start))}">Remove</button></li>`;
           })
           .join('')
       : '<li><div class="note">Nothing booked yet. Pick dates in the form above.</div></li>';
   }
 
   // ---------- settings forms ----------
+  // Forms with unsaved edits are left alone when the page is redrawn.
+  const unsaved = { me: false, po: false };
+  // [input id, policy field] for the plain policy inputs.
+  const POLICY_FIELDS = [
+    ['po-freq', 'freq'],
+    ['po-payday', 'payday'],
+    ['po-method', 'method'],
+    ['po-acc', 'accrual'],
+    ['po-per', 'perHours'],
+    ['po-cap', 'cap'],
+    ['po-carry', 'carry'],
+    ['po-hpd', 'hoursPerDay'],
+    ['po-ys', 'yearStart'],
+    ['po-wait', 'waitDays'],
+    ['po-smethod', 'sickMethod'],
+    ['po-sacc', 'sickAccrual'],
+    ['po-sper', 'sickPerHours'],
+    ['po-scap', 'sickCap'],
+    ['po-scarry', 'sickCarry'],
+  ];
+  let lineNo = 0; // gives each added line's inputs their own ids
+  const REMOVE = '<button type="button" data-remove>Remove</button></div>';
+  function tierLine(t = { years: '', accrual: '' }) {
+    const n = ++lineNo;
+    return `<div class="line"><div><label for="ty-${n}">After (years)</label><input type="number" id="ty-${n}" data-k="years" min="0.5" step="0.5" required value="${esc(t.years)}"></div>
+      <div><label for="ta-${n}">Hours each payday</label><input type="number" id="ta-${n}" data-k="accrual" min="0" step="0.01" required value="${esc(t.accrual)}"></div>${REMOVE}`;
+  }
+  function customLine(h = { date: '', name: '', yearly: true }) {
+    const n = ++lineNo;
+    return `<div class="line"><div><label for="cd-${n}">Date</label><input type="date" id="cd-${n}" data-k="date" min="2000-01-01" max="2099-12-31" required value="${esc(h.date)}"></div>
+      <div><label for="cn-${n}">Name</label><input id="cn-${n}" data-k="name" maxlength="40" required value="${esc(h.name)}"></div>
+      <label class="tick"><input type="checkbox" data-k="yearly"${h.yearly ? ' checked' : ''}>Every year</label>${REMOVE}`;
+  }
+  // Read a list of lines back as objects, for example [{ years: '3', accrual: '6' }].
+  const readLines = (id) =>
+    [...$(id).querySelectorAll('.line')].map((line) =>
+      Object.fromEntries(
+        [...line.querySelectorAll('[data-k]')].map((el) => [
+          el.dataset.k,
+          el.type === 'checkbox' ? el.checked : el.value,
+        ]),
+      ),
+    );
+
+  // Show only the policy fields that matter for the chosen options.
+  function showPolicyFields() {
+    const show = (id, on) => $(id).classList.toggle('hide', !on);
+    show('po-payday-w', ['weekly', 'biweekly'].includes($('po-freq').value));
+    show('po-acc-w', $('po-method').value === 'period');
+    show('po-tiers-w', $('po-method').value === 'period');
+    show('po-per-w', $('po-method').value === 'worked');
+    show('po-sick-w', $('po-sick').checked);
+    show('po-sacc-w', $('po-smethod').value === 'period');
+    show('po-sper-w', $('po-smethod').value === 'worked');
+  }
+
   function fillForms() {
     const p = meP(),
-      po = S.policy,
-      focus = document.activeElement?.id || '';
-    const setv = (id, v) => {
-      if (focus !== id) $(id).value = v ?? '';
-    };
-    setv('me-bal', p.balance);
-    setv('me-asof', p.asOf || today());
-    setv('me-acc', p.accrual);
-    setv('po-freq', po.freq);
-    setv('po-acc', po.accrual);
-    setv('po-cap', po.cap);
-    setv('po-carry', po.carry);
-    setv('po-hpd', po.hoursPerDay);
-    setv('po-ys', po.yearStart);
-    if (!$('po-hols').contains(document.activeElement))
-      $('po-hols').innerHTML = HOL.map(
+      po = S.policy;
+    if (!unsaved.me) {
+      $('me-bal').value = p.balance;
+      $('me-asof').value = p.asOf || today();
+      $('me-acc').value = p.accrual ?? '';
+      $('me-start').value = p.startDate ?? '';
+      $('me-sick').value = p.sickBalance ?? '';
+    }
+    $('me-sick-w').classList.toggle('hide', !po.sickOn);
+    if (!unsaved.po) {
+      for (const [id, field] of POLICY_FIELDS) $(id).value = po[field] ?? '';
+      $('po-sick').checked = po.sickOn;
+      $('po-hols').innerHTML = ALL_HOL.map(
         ([k, name]) =>
           `<label><input type="checkbox" id="ph-${k}" value="${k}"${po.holidays.includes(k) ? ' checked' : ''}>${esc(name)}</label>`,
       ).join('');
+      $('po-tiers').innerHTML = po.tiers.map((t) => tierLine(t)).join('');
+      $('po-custom').innerHTML = po.customHolidays.map((h) => customLine(h)).join('');
+      showPolicyFields();
+    }
     for (const el of $('po').querySelectorAll('input,select,button')) el.disabled = !S.canAdmin;
     $('po-note').textContent = S.canAdmin
       ? "US law doesn't require paid vacation, so every company sets its own rules. Enter yours here."
@@ -300,7 +373,7 @@
     chain = Promise.resolve();
   const queue = (fn) => (chain = chain.then(fn, fn));
   async function saveMe(next) {
-    // next: full person body (balance, asOf, accrual, leave)
+    // next: the full person, as mine() returns it
     const i = S.people.findIndex((p) => p.id === S.me);
     if (i >= 0) S.people[i] = { ...next, id: S.me };
     else S.people.push({ ...next, id: S.me });
@@ -309,7 +382,8 @@
       saveLocal();
       return true;
     }
-    const body = { balance: next.balance, asOf: next.asOf, accrual: next.accrual, leave: next.leave };
+    const body = { ...next };
+    delete body.id; // the id is already the document's name
     try {
       await queue(() => db.doc('people/' + S.me).set(body));
       return true;
@@ -322,9 +396,11 @@
       return false;
     }
   }
+  // A copy of my data that is safe to change (with the required fields filled in).
   const mine = () => {
     const p = meP();
     return {
+      ...p,
       balance: p.balance ?? 0,
       asOf: p.asOf || today(),
       accrual: p.accrual ?? '',
@@ -379,6 +455,8 @@
         startingBalance: p.balance,
         asOf: p.asOf,
         accrualPerPayday: accrualOf(p),
+        startDate: p.startDate || null,
+        sickBalanceToday: S.policy.sickOn ? simulate(p, t, null, 'sick').bal : null,
         leave: p.leave,
         projectedEndOfMonth: sim.months,
       },
@@ -433,7 +511,7 @@ QUESTION: ${q}`;
   // ---------- events ----------
   for (const id of ['bk-start', 'bk-end', 'bk-part', 'bk-hours', 'bk-type'])
     $(id).addEventListener('input', () => {
-      if (id === 'bk-start' && $('bk-start').value) {
+      if (id === 'bk-start' && PTO.isDate($('bk-start').value)) {
         if (!$('bk-end').value || $('bk-end').value < $('bk-start').value)
           $('bk-end').value = $('bk-start').value;
         const d = P($('bk-start').value);
@@ -545,6 +623,11 @@ QUESTION: ${q}`;
     next.balance = r2(+$('me-bal').value || 0);
     next.asOf = $('me-asof').value || today();
     next.accrual = $('me-acc').value === '' ? '' : r2(+$('me-acc').value);
+    // Optional fields are left out when empty.
+    delete next.startDate;
+    if ($('me-start').value) next.startDate = $('me-start').value;
+    if (S.policy.sickOn) next.sickBalance = r2(+$('me-sick').value || 0);
+    unsaved.me = false;
     $('me-msg').textContent = (await saveMe(next))
       ? S.mode === 'live'
         ? 'Saved.'
@@ -553,16 +636,22 @@ QUESTION: ${q}`;
   });
   $('po').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const v = (id) => $(id).value;
-    const next = {
-      freq: v('po-freq'),
-      accrual: r2(+v('po-acc') || 0),
-      cap: Math.max(0, +v('po-cap') || 0),
-      carry: v('po-carry') === '' ? '' : Math.max(0, +v('po-carry')),
-      hoursPerDay: Math.min(24, Math.max(1, +v('po-hpd') || 8)),
-      yearStart: +v('po-ys') || 1,
-      holidays: [...$('po-hols').querySelectorAll('input:checked')].map((i) => i.value),
-    };
+    const raw = Object.fromEntries(POLICY_FIELDS.map(([id, field]) => [field, $(id).value]));
+    raw.sickOn = $('po-sick').checked;
+    raw.holidays = [...$('po-hols').querySelectorAll('input:checked')].map((i) => i.value);
+    raw.tiers = readLines('po-tiers');
+    raw.customHolidays = readLines('po-custom');
+    // Same checks as for a backup file; empty numbers become 0.
+    for (const field of ['accrual', 'perHours', 'cap', 'waitDays', 'sickAccrual', 'sickPerHours', 'sickCap'])
+      raw[field] = +raw[field] || 0;
+    let next;
+    try {
+      next = PTO.readPolicy(raw);
+    } catch (e) {
+      $('po-msg').textContent = e.message;
+      return;
+    }
+    unsaved.po = false;
     S.policy = next;
     newCalc();
     renderAll();
@@ -576,6 +665,23 @@ QUESTION: ${q}`;
       $('po-msg').textContent = 'Saved for the whole team.';
     } catch {
       $('po-msg').textContent = 'Could not save. Only the owner and editors can change the policy.';
+    }
+  });
+  // Mark a form as having unsaved edits, and update which policy fields are shown.
+  for (const id of ['me', 'po']) $(id).addEventListener('input', () => (unsaved[id] = true));
+  $('po').addEventListener('input', showPolicyFields);
+  $('po').addEventListener('click', (ev) => {
+    const add = { 'po-tier-add': ['po-tiers', tierLine], 'po-custom-add': ['po-custom', customLine] }[
+      ev.target.id
+    ];
+    if (add) {
+      const [id, line] = add;
+      $(id).insertAdjacentHTML('beforeend', line());
+      $(id).lastElementChild.querySelector('input').focus();
+      unsaved.po = true;
+    } else if (ev.target.closest('[data-remove]')) {
+      ev.target.closest('.line').remove();
+      unsaved.po = true;
     }
   });
   $('tl-prev').addEventListener('click', () => {

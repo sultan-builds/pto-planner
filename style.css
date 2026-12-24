@@ -454,3 +454,41 @@ footer {
 .hide {
   display: none !important;
 }
+
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 16px 0 0;
+  padding: 6px 14px 14px;
+}
+legend {
+  font-weight: 600;
+  padding: 0 6px;
+}
+label.tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  color: var(--ink);
+}
+label.tick input {
+  width: 20px;
+  min-height: 20px;
+}
+/* One editable line in the tenure tiers and company holidays lists. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 4px 10px;
+  margin-bottom: 10px;
+}
+.line > div {
+  flex: 1 1 130px;
+}
+@media (min-width: 701px) {
+  .figs.five {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

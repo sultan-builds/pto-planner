@@ -30,6 +30,7 @@
             <div><b id="f-ye">–</b><span id="f-ye-l">At end of leave year</span></div>
             <div><b id="f-booked">–</b><span>Booked ahead</span></div>
             <div><b id="f-acc">–</b><span id="f-acc-l">Earned each payday</span></div>
+            <div id="f-sick-w" class="hide"><b id="f-sick">–</b><span>Sick leave today</span></div>
           </div>
           <p class="note" id="mode-note">Loading…</p>
           <div class="hbtns hide" id="local-tools">
@@ -80,8 +81,14 @@
           <form class="panel" id="bk" novalidate>
             <h2 id="bk-title">Book time off</h2>
             <div class="row2">
-              <div><label for="bk-start">First day</label><input type="date" id="bk-start" required /></div>
-              <div><label for="bk-end">Last day</label><input type="date" id="bk-end" required /></div>
+              <div>
+                <label for="bk-start">First day</label
+                ><input type="date" id="bk-start" min="2000-01-01" max="2099-12-31" required />
+              </div>
+              <div>
+                <label for="bk-end">Last day</label
+                ><input type="date" id="bk-end" min="2000-01-01" max="2099-12-31" required />
+              </div>
             </div>
             <div class="row2">
               <div>
@@ -168,7 +175,20 @@
               <div>
                 <label for="me-bal">Balance (hours)</label><input type="number" id="me-bal" step="0.01" />
               </div>
-              <div><label for="me-asof">As of</label><input type="date" id="me-asof" /></div>
+              <div>
+                <label for="me-asof">As of</label
+                ><input type="date" id="me-asof" min="2000-01-01" max="2099-12-31" />
+              </div>
+            </div>
+            <div class="row2">
+              <div>
+                <label for="me-start">First day at the company (optional)</label>
+                <input type="date" id="me-start" min="1930-01-01" max="2099-12-31" />
+              </div>
+              <div id="me-sick-w" class="hide">
+                <label for="me-sick">Sick leave balance (hours)</label>
+                <input type="number" id="me-sick" step="0.01" />
+              </div>
             </div>
             <label for="me-acc">Your accrual per payday, if different from the team's (hours)</label>
             <input type="number" id="me-acc" step="0.01" min="0" placeholder="Use team rate" />
@@ -190,11 +210,34 @@
                   <option value="monthly">Monthly (last day)</option>
                 </select>
               </div>
-              <div>
-                <label for="po-acc">Hours earned each payday</label
-                ><input type="number" id="po-acc" step="0.01" min="0" />
+              <div id="po-payday-w">
+                <label for="po-payday">Any real payday (blank = count from your "as of" date)</label>
+                <input type="date" id="po-payday" min="2000-01-01" max="2099-12-31" />
               </div>
             </div>
+            <div class="row2">
+              <div>
+                <label for="po-method">How PTO is earned</label>
+                <select id="po-method">
+                  <option value="period">Fixed hours each payday</option>
+                  <option value="worked">By hours worked</option>
+                </select>
+              </div>
+              <div id="po-acc-w">
+                <label for="po-acc">Hours earned each payday</label>
+                <input type="number" id="po-acc" step="0.01" min="0" />
+              </div>
+              <div id="po-per-w">
+                <label for="po-per">Hours worked to earn 1 hour of PTO</label>
+                <input type="number" id="po-per" step="0.5" min="1" />
+              </div>
+            </div>
+            <fieldset id="po-tiers-w">
+              <legend>More PTO with years of service</legend>
+              <p class="note">Needs each person's first day at the company.</p>
+              <div id="po-tiers"></div>
+              <button type="button" id="po-tier-add">Add a tier</button>
+            </fieldset>
             <div class="row2">
               <div>
                 <label for="po-cap">Balance cap (hours, 0 = none)</label
@@ -215,11 +258,49 @@
                 ><select id="po-ys"></select>
               </div>
             </div>
-            <label
-              >Holidays your company observes (federal dates, moved to Friday or Monday when they fall on a
-              weekend)</label
-            >
-            <div class="hols" id="po-hols"></div>
+            <label for="po-wait">New hires can't use PTO for the first (days, 0 = no wait)</label>
+            <input type="number" id="po-wait" step="1" min="0" max="730" />
+            <fieldset>
+              <legend>Sick leave</legend>
+              <label class="tick"><input type="checkbox" id="po-sick" />Sick leave has its own balance</label>
+              <div id="po-sick-w">
+                <div class="row2">
+                  <div>
+                    <label for="po-smethod">How it is earned</label>
+                    <select id="po-smethod">
+                      <option value="worked">By hours worked</option>
+                      <option value="period">Fixed hours each payday</option>
+                    </select>
+                  </div>
+                  <div id="po-sacc-w">
+                    <label for="po-sacc">Hours earned each payday</label>
+                    <input type="number" id="po-sacc" step="0.01" min="0" />
+                  </div>
+                  <div id="po-sper-w">
+                    <label for="po-sper">Hours worked to earn 1 hour</label>
+                    <input type="number" id="po-sper" step="0.5" min="1" />
+                  </div>
+                </div>
+                <div class="row2">
+                  <div>
+                    <label for="po-scap">Cap (hours, 0 = none)</label>
+                    <input type="number" id="po-scap" step="1" min="0" />
+                  </div>
+                  <div>
+                    <label for="po-scarry">Carryover (hours, blank = all)</label>
+                    <input type="number" id="po-scarry" step="1" min="0" />
+                  </div>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Holidays your company observes</legend>
+              <p class="note">Federal dates, moved to Friday or Monday when they fall on a weekend.</p>
+              <div class="hols" id="po-hols"></div>
+              <p class="note">Your own days off, such as Christmas Eve:</p>
+              <div id="po-custom"></div>
+              <button type="button" id="po-custom-add">Add a company day off</button>
+            </fieldset>
             <button class="pri" id="po-save" type="submit" style="margin-top: 12px">Save team policy</button>
             <p class="note" id="po-msg"></p>
           </form>

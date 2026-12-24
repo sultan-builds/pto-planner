@@ -82,7 +82,7 @@ test('hoursMap: sick and other leave are left out when counting PTO', () => {
     leave('2026-12-15', '2026-12-15', 'full', 'oth'),
     leave('2026-12-16', '2026-12-16'),
   ];
-  assert.deepEqual(c.hoursMap(list, true), { '2026-12-16': 8 });
+  assert.deepEqual(c.hoursMap(list, 'pto'), { '2026-12-16': 8 });
   assert.equal(Object.keys(c.hoursMap(list)).length, 3);
 });
 
@@ -232,7 +232,7 @@ const backupText = (change = (b) => b) =>
 test('backup: a saved backup reads back the same team and policy', () => {
   const b = PTO.makeBackup(TEAM, policy({ cap: 120 }), NOW);
   assert.equal(b.app, 'pto-planner');
-  assert.equal(b.version, 1);
+  assert.equal(b.version, 2);
   assert.equal(b.exportedAt, '2026-12-15T09:30:00.000Z');
   const r = PTO.readBackup(backupText());
   assert.deepEqual(r.people, TEAM);
@@ -243,7 +243,7 @@ test('backup: a saved backup reads back the same team and policy', () => {
 test('backup: files that are not backups are refused with a clear message', () => {
   assert.throws(() => PTO.readBackup('not json'), /not JSON/);
   assert.throws(() => PTO.readBackup('{"people":[]}'), /not a PTO planner backup/);
-  assert.throws(() => PTO.readBackup(backupText((b) => ({ ...b, version: 2 }))), /newer version/);
+  assert.throws(() => PTO.readBackup(backupText((b) => ({ ...b, version: 3 }))), /newer version/);
   assert.throws(() => PTO.readBackup(backupText((b) => ({ ...b, people: 'x' }))), /no team/);
 });
 
@@ -328,4 +328,177 @@ test('upsertLeave: a booking with a new id is added at the end', () => {
     PTO.upsertLeave(undefined, { id: 'z' }).map((e) => e.id),
     ['z'],
   );
+});
+
+test('backup: version 1 files, without the newer fields, still load', () => {
+  const old = {
+    app: 'pto-planner',
+    version: 1,
+    policy: { freq: 'weekly', accrual: 2, cap: 100, carry: 40, hoursPerDay: 8, yearStart: 1, holidays: [] },
+    people: TEAM,
+  };
+  const r = PTO.readBackup(JSON.stringify(old));
+  assert.deepEqual(r.people, TEAM);
+  assert.equal(r.policy.method, 'period');
+  assert.equal(r.policy.sickOn, false);
+  assert.deepEqual(r.policy.tiers, []);
+});
+
+test('backup: the newer fields survive a round trip', () => {
+  const p = policy({
+    payday: '2027-01-08',
+    tiers: [{ years: 3, accrual: 6 }],
+    customHolidays: [{ date: '2026-12-24', name: 'Christmas Eve', yearly: true }],
+    sickOn: true,
+  });
+  const people = [{ ...TEAM[0], name: 'Alex', startDate: '2024-02-29', sickBalance: 12 }];
+  const r = PTO.readBackup(JSON.stringify(PTO.makeBackup(people, p, NOW)));
+  assert.deepEqual(r.people, people);
+  assert.deepEqual(r.policy, p);
+});
+
+test('backup: bad values in the newer fields are refused', () => {
+  const withPolicy = (extra) => backupText((b) => ({ ...b, policy: { ...b.policy, ...extra } }));
+  const withPerson = (extra) => backupText((b) => ({ ...b, people: [{ ...TEAM[0], ...extra }] }));
+  const cases = [
+    [withPolicy({ payday: 'friday' }), /invalid payday/],
+    [withPolicy({ method: 'magic' }), /unknown method/],
+    [withPolicy({ cap: -5 }), /invalid cap/],
+    [withPolicy({ carry: 'some' }), /invalid carry/],
+    [withPolicy({ hoursPerDay: 0 }), /invalid hoursPerDay/],
+    [withPolicy({ yearStart: 13 }), /invalid yearStart/],
+    [withPolicy({ customHolidays: [{ date: '2027-13-01' }] }), /company holiday/],
+    [withPolicy({ tiers: [{ years: 0, accrual: 5 }] }), /tenure tier/],
+    [withPerson({ asOf: '0001-01-01' }), /"as of" date/],
+    [withPerson({ startDate: 'soon' }), /start date/],
+    [withPerson({ sickBalance: 'x' }), /sick balance/],
+    [withPerson({ accrual: -1 }), /invalid accrual/],
+    [backupText((b) => ({ ...b, people: [TEAM[0], TEAM[0]] })), /same id/],
+  ];
+  for (const [file, message] of cases) assert.throws(() => PTO.readBackup(file), message);
+});
+
+// ---------- payday date ----------
+test('payday: biweekly paydays follow the real payday, not the "as of" date', () => {
+  const c = calcFor({ freq: 'biweekly', payday: '2027-01-15', accrual: 5, cap: 0 });
+  // As of Jan 8; paydays are Jan 15 and Jan 29
+  assert.equal(c.simulate(person(), '2027-01-14').bal, 10);
+  assert.equal(c.simulate(person(), '2027-01-15').bal, 15);
+  assert.equal(c.simulate(person(), '2027-01-29').bal, 20);
+});
+
+test('payday: a payday in the past or the future gives the same schedule', () => {
+  for (const payday of ['2025-01-17', '2027-01-15', '2028-06-30']) {
+    const c = calcFor({ freq: 'biweekly', payday, accrual: 5, cap: 0 });
+    assert.equal(c.simulate(person(), '2027-01-29').bal, 20, payday);
+  }
+});
+
+// ---------- accrual by hours worked ----------
+test('worked: 1 hour per 30 worked, counted at each payday', () => {
+  const c = calcFor({ method: 'worked', perHours: 30, freq: 'weekly', cap: 0, holidays: [] });
+  // Jan 9-15 has 5 work days = 40 h worked, so 40 / 30 = 1.33 h
+  assert.equal(c.simulate(person({ balance: 0 }), '2027-01-15').bal, 1.33);
+  assert.equal(c.simulate(person({ balance: 0 }), '2027-02-05').bal, 5.33); // 160 / 30
+});
+
+test('worked: holidays and any kind of time off are not hours worked', () => {
+  const c = calcFor({ method: 'worked', perHours: 8, freq: 'weekly', cap: 0, holidays: ['mlk'] });
+  assert.equal(c.simulate(person({ balance: 0 }), '2027-01-15').bal, 5);
+  const sick = person({ balance: 0, leave: [leave('2027-01-11', '2027-01-11', 'half', 'sick')] });
+  assert.equal(c.simulate(sick, '2027-01-15').bal, 4.5);
+  // The next week has MLK Day on Monday: 4 days worked
+  assert.equal(c.simulate(person({ balance: 0 }), '2027-01-22').bal, 9);
+  const zero = calcFor({ method: 'worked', perHours: 0, freq: 'weekly', cap: 0 });
+  assert.equal(zero.simulate(person(), '2027-01-22').bal, 10);
+});
+
+// ---------- tenure tiers ----------
+test('tiers: the rate goes up on the work anniversary', () => {
+  const tiers = [
+    { years: 5, accrual: 8 },
+    { years: 3, accrual: 6 },
+  ];
+  const c = calcFor({ freq: 'monthly', accrual: 4, cap: 0, tiers });
+  const p = person({ startDate: '2024-02-15' });
+  assert.equal(c.accrualOf(p, '2027-02-14'), 4);
+  assert.equal(c.accrualOf(p, '2027-02-15'), 6);
+  assert.equal(c.accrualOf(p, '2029-02-15'), 8);
+  assert.equal(c.simulate(p, '2027-02-28').bal, 20); // 10 + 4 in January + 6 in February
+});
+
+test('tiers: need a start date, and a personal rate wins', () => {
+  const c = calcFor({ accrual: 4, tiers: [{ years: 1, accrual: 9 }] });
+  assert.equal(c.accrualOf(person(), '2030-01-01'), 4);
+  assert.equal(c.accrualOf(person({ startDate: '2020-01-01', accrual: 5 }), '2030-01-01'), 5);
+});
+
+// ---------- company holidays ----------
+test('company holidays: yearly and one-off days cost nothing', () => {
+  const c = calcFor({
+    holidays: ['christmas', 'dayafter'],
+    customHolidays: [
+      { date: '2020-12-24', name: 'Christmas Eve', yearly: true },
+      { date: '2027-05-14', name: 'Company picnic', yearly: false },
+      { date: '2024-02-29', name: 'Leap day', yearly: true },
+    ],
+  });
+  assert.equal(c.holidayName('2026-12-24'), 'Christmas Eve');
+  assert.equal(c.holidayName('2027-12-24'), 'Christmas Eve');
+  assert.equal(c.holidayName('2027-05-14'), 'Company picnic');
+  assert.equal(c.holidayName('2028-05-14'), null);
+  assert.equal(c.holidayName('2028-02-29'), 'Leap day');
+  assert.equal(c.holidayName('2027-03-01'), null);
+  assert.equal(c.holidayName('2026-11-27'), 'Day after Thanksgiving');
+  assert.deepEqual(Object.keys(c.hoursMap([leave('2026-12-23', '2026-12-25')])), ['2026-12-23']);
+});
+
+// ---------- sick balance ----------
+test('sick: has its own balance, rate and cap', () => {
+  const c = calcFor({
+    freq: 'monthly',
+    accrual: 8,
+    cap: 0,
+    sickMethod: 'period',
+    sickAccrual: 4,
+    sickCap: 14,
+  });
+  const p = person({
+    balance: 40,
+    sickBalance: 10,
+    leave: [leave('2027-01-11', '2027-01-11', 'full', 'sick')],
+  });
+  assert.equal(c.simulate(p, '2027-01-11').bal, 40); // PTO is not touched
+  assert.equal(c.simulate(p, '2027-01-11', null, 'sick').bal, 2);
+  assert.equal(c.simulate(p, '2027-03-31', null, 'sick').bal, 14); // 2 + 4 + 4 + 4
+  assert.equal(c.simulate(p, '2027-06-30', null, 'sick').bal, 14); // stays at the cap
+  const low = c.lowPoint(
+    person({ asOf: '2026-12-01' }),
+    leave('2026-12-15', '2026-12-15', 'full', 'sick'),
+    'sick',
+  );
+  assert.deepEqual(low, { v: -8, d: '2026-12-15' });
+});
+
+test('sick: its own carryover limit applies at the start of the leave year', () => {
+  const c = calcFor({ freq: 'monthly', sickMethod: 'period', sickAccrual: 0, sickCap: 0, sickCarry: 24 });
+  const p = person({ asOf: '2027-12-01', sickBalance: 60 });
+  assert.equal(c.simulate(p, '2028-01-01', null, 'sick').bal, 24);
+});
+
+test('cap: hours someone already has above the cap are kept, but no more are added', () => {
+  const c = calcFor({ freq: 'monthly', accrual: 8, cap: 100, carry: '' });
+  assert.equal(c.simulate(person({ balance: 120 }), '2027-03-31').bal, 120);
+});
+
+// ---------- waiting period ----------
+test('waiting period: warns only for PTO on work days before it ends', () => {
+  const c = calcFor({ waitDays: 90 });
+  const p = person({ startDate: '2027-01-04' });
+  assert.equal(c.ptoFrom(p), '2027-04-04');
+  assert.equal(c.inWaitingPeriod(p, leave('2027-04-02', '2027-04-06')), true);
+  assert.equal(c.inWaitingPeriod(p, leave('2027-04-03', '2027-04-06')), false); // Apr 3 is a Saturday
+  assert.equal(c.inWaitingPeriod(p, leave('2027-03-01', '2027-03-01', 'full', 'sick')), false);
+  assert.equal(c.ptoFrom(person()), null); // no start date
+  assert.equal(calcFor({ waitDays: 0 }).ptoFrom(p), null);
 });
