@@ -429,6 +429,28 @@
     return { people, policy: readPolicy(data.policy) };
   }
 
+  // ---------- share links ----------
+  // A whole team as text that is safe in a web address (base64url). It goes after the #,
+  // the part of an address that browsers never send to the server.
+  function toShareText(name, people, policy) {
+    const bytes = new TextEncoder().encode(JSON.stringify({ ...makeBackup(people, policy), name }));
+    let binary = '';
+    for (const b of bytes) binary += String.fromCharCode(b);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  // Returns { name, people, policy }, or throws like readBackup().
+  function fromShareText(shared) {
+    let json;
+    try {
+      const binary = atob(shared.replace(/-/g, '+').replace(/_/g, '/'));
+      json = new TextDecoder().decode(Uint8Array.from(binary, (ch) => ch.charCodeAt(0)));
+      JSON.parse(json);
+    } catch {
+      throw new Error('This link is damaged or incomplete.');
+    }
+    return { name: text(JSON.parse(json).name, 40) || 'Shared team', ...readBackup(json) };
+  }
+
   const PTO = {
     pad,
     iso,
@@ -450,6 +472,8 @@
     makeBackup,
     readBackup,
     readPolicy,
+    toShareText,
+    fromShareText,
     upsertLeave,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = PTO;

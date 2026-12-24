@@ -114,14 +114,15 @@ header .note {
 .hbtns {
   align-items: center;
 }
-.theme {
+.pick {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
   color: inherit;
 }
-.theme select {
+.pick select {
+  max-width: 220px;
   width: auto;
   background: var(--hb);
   border-color: currentColor;
@@ -491,4 +492,76 @@ label.tick input {
   .figs.five {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
+}
+
+/* Calendar cells: clickable, and reachable with the arrow keys. */
+.tl th.nm {
+  font-weight: 400;
+}
+.tl td.c {
+  cursor: pointer;
+}
+.tl td.c:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
+.tl tr.me th.nm {
+  font-weight: 600;
+}
+.ask > button {
+  align-self: end;
+}
+#tl-help {
+  margin-top: 8px;
+}
+
+/* Print: only the month calendar, on one landscape page, in light colours. */
+@page {
+  size: landscape;
+  margin: 12mm;
+}
+@media print {
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
+  }
+  header,
+  footer,
+  #toast,
+  #bk,
+  #tl-help,
+  .bar button,
+  main > section:not(:first-child) {
+    display: none !important;
+  }
+  .band {
+    padding: 0;
+  }
+  .main {
+    display: block;
+  }
+  .scroll {
+    overflow: visible;
+  }
+  table.tl {
+    min-width: 0;
+    font-size: 11px;
+  }
+  .tl td,
+  .key i {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  /* Shorter rows, so a team of 20 still fits on one page. */
+  .tl td.c {
+    height: 22px;
+  }
+  .tl td.clash {
+    box-shadow: none;
+  }
+}
+
+/* Keep inputs level when one label wraps to two lines. */
+.row2 {
+  align-items: end;
 }

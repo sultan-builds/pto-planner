@@ -67,18 +67,36 @@
       };
     const asOf = iso(addD(t, -20));
     return [
-      { id: 'me', balance: 64, asOf, accrual: '', leave: [m(9, 2, 'pto'), m(40, 4, 'pto')] },
-      { id: 'p1', balance: 90, asOf, accrual: '', leave: [m(8, 4, 'pto'), m(33, 0, 'sick')] },
-      { id: 'p2', balance: 40, asOf, accrual: '', leave: [m(2, 0, 'pto', 'half'), m(20, 6, 'pto')] },
-      { id: 'p3', balance: 120, asOf, accrual: '', leave: [m(14, 1, 'oth'), m(45, 3, 'pto')] },
-      { id: 'p4', balance: 22, asOf, accrual: '', leave: [m(27, 0, 'sick'), m(10, 0, 'pto', 'half')] },
+      { id: 'me', name: 'You', balance: 64, asOf, accrual: '', leave: [m(9, 2, 'pto'), m(40, 4, 'pto')] },
+      { id: 'p1', name: 'Maya', balance: 90, asOf, accrual: '', leave: [m(8, 4, 'pto'), m(33, 0, 'sick')] },
+      {
+        id: 'p2',
+        name: 'Jordan',
+        balance: 40,
+        asOf,
+        accrual: '',
+        leave: [m(2, 0, 'pto', 'half'), m(20, 6, 'pto')],
+      },
+      { id: 'p3', name: 'Priya', balance: 120, asOf, accrual: '', leave: [m(14, 1, 'oth'), m(45, 3, 'pto')] },
+      {
+        id: 'p4',
+        name: 'Sam',
+        balance: 22,
+        asOf,
+        accrual: '',
+        leave: [m(27, 0, 'sick'), m(10, 0, 'pto', 'half')],
+      },
     ];
   }
   const DEMO_NAMES = { me: 'You', p1: 'Maya', p2: 'Jordan', p3: 'Priya', p4: 'Sam' };
 
   const meP = () =>
     S.people.find((p) => p.id === S.me) || { id: S.me, balance: 0, asOf: today(), accrual: '', leave: [] };
-  const nameOf = (id) => (id === S.me ? 'You' : S.names[id] || 'Teammate');
+  // Live data: names come from Claude profiles. Saved in this browser: the name is on the person.
+  const nameOf = (id) => {
+    if (S.mode === 'live') return id === S.me ? 'You' : S.names[id] || 'Teammate';
+    return S.people.find((p) => p.id === id)?.name || DEMO_NAMES[id] || 'Teammate';
+  };
 
   // ---------- balance maths ----------
   const hpd = () => calc.hpd();
@@ -140,6 +158,15 @@
       note: $('bk-note').value.trim(),
     };
   }
+  const dayName = (s) =>
+    P(s).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const spot = { row: 0, day: new Date().getDate() - 1 }; // the calendar cell that Tab goes to
+  function placeSpot(focus) {
+    $('tl').querySelector('[tabindex="0"]')?.setAttribute('tabindex', '-1');
+    const cell = $('tl').rows[spot.row + 1]?.cells[spot.day + 1];
+    cell?.setAttribute('tabindex', '0');
+    if (focus) cell?.focus();
+  }
   function renderTimeline() {
     const m = S.month,
       Y = m.getFullYear(),
@@ -150,10 +177,10 @@
     const days = Array.from({ length: n }, (_, i) => iso(new Date(Y, M, i + 1)));
     const req = pending(),
       reqDays = req ? hoursMap([req]) : {};
-    const head = `<tr><th class="nm">Team</th>${days
+    const head = `<tr><th class="nm" scope="col">Team</th>${days
       .map((s) => {
         const d = P(s);
-        return `<th class="${s === t ? 'td' : ''}">${'SMTWTFS'[d.getDay()]}<br>${d.getDate()}</th>`;
+        return `<th scope="col" class="${s === t ? 'td' : ''}" aria-label="${dayName(s)}${s === t ? ', today' : ''}">${'SMTWTFS'[d.getDay()]}<br>${d.getDate()}</th>`;
       })
       .join('')}</tr>`;
     const ppl = [...S.people].sort((a, b) =>
@@ -168,22 +195,38 @@
             const s = iso(d);
             if (calc.isWork(s)) byDay[s] = e;
           }
-        return `<tr><td class="nm" title="${esc(nameOf(p.id))}">${esc(nameOf(p.id))}</td>${days
-          .map((s) => {
-            const d = P(s),
-              e = byDay[s];
-            if (d.getDay() === 0 || d.getDay() === 6) return '<td class="c w"></td>';
-            const hn = calc.holidayName(s);
-            if (hn) return `<td class="c h" title="${esc(hn)}"></td>`;
-            if (!e) return `<td class="c"></td>`;
-            const clash = p.id !== S.me && reqDays[s] ? ' clash' : '';
-            const label = `${nameOf(p.id)}: ${{ pto: 'PTO', sick: 'Sick', oth: 'Other' }[e.type] || 'Off'}${e.part === 'half' ? ', half day' : e.part === 'hours' ? `, ${e.hours} h` : ''}${e.note ? ' · ' + e.note : ''}`;
-            return `<td class="c ${esc(e.type)}${e.part !== 'full' ? ' half' : ''}${clash}" title="${esc(label)}"></td>`;
-          })
-          .join('')}</tr>`;
+        const who = nameOf(p.id);
+        // One day of one person: a CSS class, a hover text, and a label for screen readers.
+        const cell = (s) => {
+          const d = P(s).getDay(),
+            e = byDay[s],
+            holiday = calc.holidayName(s);
+          let cls = '',
+            what = 'available',
+            tip = '';
+          if (d === 0 || d === 6) [cls, what] = ['w', 'weekend'];
+          else if (holiday) [cls, what, tip] = ['h', holiday, holiday];
+          else if (e) {
+            const clash = p.id !== S.me && reqDays[s];
+            what = { pto: 'PTO', sick: 'Sick', oth: 'Other' }[e.type] || 'Off';
+            if (e.part === 'half') what += ', half day';
+            if (e.part === 'hours') what += `, ${e.hours} h`;
+            if (e.note) what += ' · ' + e.note;
+            tip = `${who}: ${what}`;
+            if (clash) what += ', clashes with your request';
+            cls = `${e.type}${e.part !== 'full' ? ' half' : ''}${clash ? ' clash' : ''}`;
+          }
+          return `<td class="c ${esc(cls)}" tabindex="-1" data-day="${s}" aria-label="${esc(`${who}, ${dayName(s)}: ${what}`)}"${tip ? ` title="${esc(tip)}"` : ''}></td>`;
+        };
+        return `<tr${p.id === S.me ? ' class="me"' : ''}><th scope="row" class="nm" title="${esc(who)}">${esc(who)}</th>${days.map(cell).join('')}</tr>`;
       })
       .join('');
+    const hadFocus = $('tl').contains(document.activeElement);
     $('tl').innerHTML = head + rows;
+    // Tab reaches one cell only; the arrow keys move it (see "calendar keyboard use").
+    spot.row = Math.min(spot.row, ppl.length - 1);
+    spot.day = Math.min(spot.day, n - 1);
+    placeSpot(hadFocus);
   }
 
   // ---------- booking form check ----------
@@ -334,6 +377,7 @@
     const p = meP(),
       po = S.policy;
     if (!unsaved.me) {
+      $('me-name').value = p.name || '';
       $('me-bal').value = p.balance;
       $('me-asof').value = p.asOf || today();
       $('me-acc').value = p.accrual ?? '';
@@ -365,6 +409,7 @@
     renderBars();
     fillForms();
     renderChips();
+    renderTeams();
   }
 
   // ---------- saving ----------
@@ -415,12 +460,24 @@
     undoFn = undo || null;
     $('toast-u').classList.toggle('hide', !undo);
     $('toast').style.display = 'flex';
+    startToastTimer();
+  }
+  function hideToast() {
+    clearTimeout(toastT);
+    $('toast').style.display = 'none';
+    undoFn = null;
+  }
+  // The message closes by itself, but not while the mouse or the keyboard is on it.
+  function startToastTimer() {
     clearTimeout(toastT);
     toastT = setTimeout(() => {
-      $('toast').style.display = 'none';
-      undoFn = null;
+      if ($('toast').matches(':hover, :focus-within')) startToastTimer();
+      else hideToast();
     }, 6000);
   }
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') hideToast();
+  });
 
   // ---------- Ask Claude ----------
   let sample = null,
@@ -612,10 +669,9 @@ QUESTION: ${q}`;
     toast('Calendar file downloaded. Open it to add your time off to your calendar.');
   });
   $('toast-u').addEventListener('click', () => {
-    const f = undoFn;
-    undoFn = null;
-    $('toast').style.display = 'none';
-    f && f();
+    const undo = undoFn;
+    hideToast();
+    undo?.();
   });
   $('me').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -623,6 +679,7 @@ QUESTION: ${q}`;
     next.balance = r2(+$('me-bal').value || 0);
     next.asOf = $('me-asof').value || today();
     next.accrual = $('me-acc').value === '' ? '' : r2(+$('me-acc').value);
+    if (S.mode !== 'live') next.name = $('me-name').value.trim() || nameOf(S.me);
     // Optional fields are left out when empty.
     delete next.startDate;
     if ($('me-start').value) next.startDate = $('me-start').value;
@@ -684,18 +741,51 @@ QUESTION: ${q}`;
       unsaved.po = true;
     }
   });
-  $('tl-prev').addEventListener('click', () => {
-    S.month = new Date(S.month.getFullYear(), S.month.getMonth() - 1, 1);
+  const goToMonth = (d) => {
+    S.month = new Date(d.getFullYear(), d.getMonth(), 1);
     renderTimeline();
+  };
+  const moveMonth = (n) => goToMonth(new Date(S.month.getFullYear(), S.month.getMonth() + n, 1));
+  $('tl-prev').addEventListener('click', () => moveMonth(-1));
+  $('tl-next').addEventListener('click', () => moveMonth(1));
+  $('tl-today').addEventListener('click', () => goToMonth(new Date()));
+  $('tl-print').addEventListener('click', () => window.print());
+
+  // ---------- calendar keyboard use ----------
+  // Choosing a day (click or Enter) puts it in the booking form.
+  function chooseDay(cell) {
+    $('bk-start').value = cell.dataset.day;
+    if (!editing || $('bk-end').value < cell.dataset.day) $('bk-end').value = cell.dataset.day;
+    $('bk-start').dispatchEvent(new Event('input', { bubbles: true }));
+    $('bk-start').focus({ preventScroll: true });
+    $('bk').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  $('tl').addEventListener('click', (ev) => {
+    const cell = ev.target.closest('[data-day]');
+    if (cell) chooseDay(cell);
   });
-  $('tl-next').addEventListener('click', () => {
-    S.month = new Date(S.month.getFullYear(), S.month.getMonth() + 1, 1);
-    renderTimeline();
-  });
-  $('tl-today').addEventListener('click', () => {
-    const t = new Date();
-    S.month = new Date(t.getFullYear(), t.getMonth(), 1);
-    renderTimeline();
+  $('tl').addEventListener('keydown', (ev) => {
+    const cell = ev.target.closest('[data-day]');
+    if (!cell || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    const lastRow = $('tl').rows.length - 2,
+      lastDay = $('tl').rows[0].cells.length - 2;
+    const moves = {
+      ArrowLeft: () => (spot.day = Math.max(0, spot.day - 1)),
+      ArrowRight: () => (spot.day = Math.min(lastDay, spot.day + 1)),
+      ArrowUp: () => (spot.row = Math.max(0, spot.row - 1)),
+      ArrowDown: () => (spot.row = Math.min(lastRow, spot.row + 1)),
+      Home: () => (spot.day = 0),
+      End: () => (spot.day = lastDay),
+      PageUp: () => moveMonth(-1),
+      PageDown: () => moveMonth(1),
+      Enter: () => chooseDay(cell),
+      ' ': () => chooseDay(cell),
+    };
+    const move = moves[ev.key];
+    if (!move) return;
+    ev.preventDefault();
+    move();
+    if (ev.key !== 'Enter' && ev.key !== ' ') placeSpot(true);
   });
   $('ask').addEventListener('submit', (ev) => {
     ev.preventDefault();
@@ -715,40 +805,195 @@ QUESTION: ${q}`;
     const t = new Date();
     S.month = new Date(t.getFullYear(), t.getMonth(), 1);
   }
-  // Outside Claude (e.g. GitHub Pages) there is no shared database, so the example
-  // team and policy are kept in this browser's localStorage instead.
-  const LS_KEY = 'pto-planner-demo-v1';
-  const saveLocal = () => {
-    try {
-      localStorage.setItem(LS_KEY, JSON.stringify({ people: S.people, policy: S.policy }));
-    } catch {}
-  };
-  S.people = demoPeople();
-  S.names = DEMO_NAMES;
-  try {
-    const saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-    if (saved && Array.isArray(saved.people)) {
-      S.people = saved.people;
-      S.policy = { ...DEFAULT_POLICY, ...saved.policy };
-    }
-  } catch {}
-  newCalc();
+  // ---------- teams saved in this browser ----------
+  // Outside Claude (e.g. GitHub Pages) there is no shared database, so teams are kept in
+  // localStorage: { current: id, teams: [{ id, name, me, people, policy }] }.
+  // S always holds the team on screen; saveLocal() copies it back into the list.
+  const LS_KEY = 'pto-planner-teams-v1';
+  const OLD_KEY = 'pto-planner-demo-v1'; // one team only, used before version 1.0
   const inClaude = !!window.claude?.use;
+  const newId = () => Math.random().toString(36).slice(2, 10);
+  const exampleTeam = () => ({
+    id: newId(),
+    name: 'Example team',
+    me: 'me',
+    people: demoPeople(),
+    policy: { ...DEFAULT_POLICY },
+  });
+  function loadTeams() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+      if (saved?.teams?.length) return saved;
+      const old = JSON.parse(localStorage.getItem(OLD_KEY) || 'null');
+      if (Array.isArray(old?.people)) {
+        const team = { ...exampleTeam(), people: old.people, policy: old.policy };
+        return { current: team.id, teams: [team] };
+      }
+    } catch {}
+    const team = exampleTeam();
+    return { current: team.id, teams: [team] };
+  }
+  let store = loadTeams();
+  const currentTeam = () => store.teams.find((t) => t.id === store.current) || store.teams[0];
+  function saveLocal() {
+    Object.assign(currentTeam(), { me: S.me, people: S.people, policy: S.policy });
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(store));
+    } catch {
+      toast('This browser could not save your changes. Download a backup to keep them.');
+    }
+  }
+  // Put the current team on screen, dropping half-finished edits from the previous one.
+  function showTeam() {
+    hideToast(); // an Undo from the previous person or team must not run on this one
+    const team = currentTeam();
+    store.current = team.id;
+    S.people = team.people;
+    S.policy = { ...DEFAULT_POLICY, ...team.policy };
+    S.me = team.people.some((p) => p.id === team.me) ? team.me : team.people[0]?.id || 'me';
+    unsaved.me = unsaved.po = false;
+    $('me-msg').textContent = $('po-msg').textContent = '';
+    newCalc();
+    stopEditing();
+    renderAll();
+  }
+  // Run a change to the saved teams, and offer to undo it.
+  function changeTeams(change, message) {
+    saveLocal();
+    const before = JSON.stringify(store);
+    change();
+    showTeam();
+    saveLocal();
+    toast(message, () => {
+      store = JSON.parse(before);
+      showTeam();
+      saveLocal();
+    });
+  }
+  function addTeam(team, message) {
+    changeTeams(() => {
+      const added = { id: newId(), me: team.people[0]?.id || 'me', ...team };
+      store.teams.push(added);
+      store.current = added.id;
+    }, message);
+  }
+  function renderTeams() {
+    if (S.mode === 'live') return;
+    const option = (id, name, on) =>
+      `<option value="${esc(id)}"${on ? ' selected' : ''}>${esc(name)}</option>`;
+    const team = currentTeam();
+    $('team').innerHTML = store.teams.map((t) => option(t.id, t.name, t === team)).join('');
+    $('who').innerHTML = S.people.map((p) => option(p.id, nameOf(p.id), p.id === S.me)).join('');
+    $('people').innerHTML = S.people
+      .map(
+        (p) =>
+          `<li><div>${esc(nameOf(p.id))}</div><button type="button" data-person="${esc(p.id)}" aria-label="Remove ${esc(nameOf(p.id))}"${S.people.length < 2 ? ' disabled' : ''}>Remove</button></li>`,
+      )
+      .join('');
+    if (document.activeElement !== $('team-name')) $('team-name').value = team.name;
+    $('team-del').disabled = store.teams.length < 2;
+  }
+  $('team').addEventListener('change', () => {
+    saveLocal();
+    store.current = $('team').value;
+    showTeam();
+    saveLocal();
+  });
+  $('who').addEventListener('change', () => {
+    S.me = $('who').value;
+    saveLocal();
+    showTeam();
+  });
+  $('person-add').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const name = $('person-name').value.trim();
+    if (!name) return;
+    S.people.push({ id: newId(), name, balance: 0, asOf: today(), accrual: '', leave: [] });
+    $('person-name').value = '';
+    saveLocal();
+    renderAll();
+    toast(`${name} added. Choose them in "Planning as" to set their balance.`);
+  });
+  $('people').addEventListener('click', (ev) => {
+    const id = ev.target.closest('[data-person]')?.dataset.person;
+    if (!id) return;
+    const name = nameOf(id);
+    changeTeams(() => {
+      const team = currentTeam();
+      team.people = team.people.filter((p) => p.id !== id);
+    }, `${name} removed.`);
+  });
+  $('team-rename').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const name = $('team-name').value.trim();
+    if (!name) return;
+    currentTeam().name = name;
+    saveLocal();
+    renderTeams();
+    toast('Team renamed.');
+  });
+  $('team-add').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const name = $('team-new').value.trim();
+    if (!name) return;
+    $('team-new').value = '';
+    const you = { id: 'me', name: 'You', balance: 0, asOf: today(), accrual: '', leave: [] };
+    addTeam({ name, people: [you], policy: { ...DEFAULT_POLICY } }, `${name} created.`);
+  });
+  $('team-del').addEventListener('click', () => {
+    const team = currentTeam();
+    changeTeams(() => {
+      store.teams = store.teams.filter((t) => t !== team);
+      store.current = store.teams[0].id;
+    }, `${team.name} deleted.`);
+  });
+  $('reset').addEventListener('click', () => {
+    changeTeams(() => {
+      const { people, policy, me } = exampleTeam();
+      Object.assign(currentTeam(), { people, policy, me });
+    }, 'Back to the example data.');
+  });
+
   $('mode-note').textContent = inClaude
     ? 'Example team with sample people and dates.'
-    : 'Example team with sample people and dates. Your changes are saved in this browser only.';
+    : 'Your changes are saved in this browser only. The example team has sample people and dates.';
   $('local-tools').classList.toggle('hide', inClaude);
-  $('reset').addEventListener('click', () => {
+  for (const id of ['team-sec', 'me-name-w']) $(id).classList.toggle('hide', inClaude);
+  showTeam();
+
+  // ---------- share by link ----------
+  // The team travels inside the link itself (after the #), so there is no server.
+  $('share').addEventListener('click', async () => {
+    // "You" would be confusing for the person who opens the link.
+    const people = S.people.map((p) => ({ ...p, name: nameOf(p.id) === 'You' ? 'Sender' : nameOf(p.id) }));
+    const link = `${location.href.split('#')[0]}#team=${PTO.toShareText(currentTeam().name, people, S.policy)}`;
     try {
-      localStorage.removeItem(LS_KEY);
-    } catch {}
-    S.people = demoPeople();
-    S.policy = { ...DEFAULT_POLICY };
-    newCalc();
-    renderAll();
-    toast('Back to the example team.');
+      await navigator.clipboard.writeText(link);
+      toast('Link copied. Anyone with it can see this team, including notes and sick days.');
+    } catch {
+      window.prompt('Copy this link:', link); // clipboard blocked, for example on file://
+    }
   });
-  renderAll();
+  // Opening a shared link adds the team next to your own; nothing is overwritten.
+  function openSharedTeam() {
+    if (inClaude || !location.hash.startsWith('#team=')) return;
+    const shared = location.hash.slice(6);
+    history.replaceState(null, '', location.pathname + location.search); // so a reload doesn't add it again
+    try {
+      const team = PTO.fromShareText(shared);
+      if (!team.people.length) throw new Error('This link has no people in it.');
+      addTeam(team, `Opened ${team.name}. Your own teams are still in the Team list.`);
+    } catch (e) {
+      toast(`Could not open the shared team: ${e.message}`);
+    }
+  }
+  openSharedTeam();
+  window.addEventListener('hashchange', openSharedTeam);
+
+  // ---------- offline use ----------
+  // The service worker (sw.js) keeps a copy of the app, so it opens without a connection.
+  if (!inClaude && 'serviceWorker' in navigator && location.protocol.startsWith('http'))
+    navigator.serviceWorker.register('sw.js').catch(() => {}); // the app works without it
 
   // Theme: system (default), light or dark. theme.js applies the saved choice on the next visit.
   const THEME_KEY = 'pto-planner-theme';
@@ -782,19 +1027,14 @@ QUESTION: ${q}`;
       toast(`Could not restore: ${e.message}`);
       return;
     }
-    const before = { people: S.people, policy: S.policy };
-    const apply = (d) => {
-      S.people = d.people;
-      S.policy = d.policy;
-      newCalc();
-      saveLocal();
-      renderAll();
-    };
-    apply(data);
-    const n = data.people.reduce((a, p) => a + p.leave.length, 0);
-    toast(
+    if (!data.people.length) {
+      toast('Could not restore: the backup has no people in it.');
+      return;
+    }
+    const n = data.people.reduce((total, p) => total + p.leave.length, 0);
+    changeTeams(
+      () => Object.assign(currentTeam(), data),
       `Restored ${data.people.length} ${data.people.length === 1 ? 'person' : 'people'} and ${n} booking${n === 1 ? '' : 's'}.`,
-      () => apply(before),
     );
   });
 

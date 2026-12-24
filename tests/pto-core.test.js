@@ -502,3 +502,21 @@ test('waiting period: warns only for PTO on work days before it ends', () => {
   assert.equal(c.ptoFrom(person()), null); // no start date
   assert.equal(calcFor({ waitDays: 0 }).ptoFrom(p), null);
 });
+
+// ---------- share links ----------
+test('share link: a team survives the round trip, and the text is safe in a URL', () => {
+  const people = [{ ...TEAM[0], name: 'Zoë 😀' }];
+  const shared = PTO.toShareText('Café team', people, policy());
+  assert.match(shared, /^[A-Za-z0-9_-]+$/);
+  const r = PTO.fromShareText(shared);
+  assert.equal(r.name, 'Café team');
+  assert.deepEqual(r.people, people);
+  assert.deepEqual(r.policy, policy());
+});
+
+test('share link: a damaged link is refused, and a missing name gets a default', () => {
+  const shared = PTO.toShareText('', TEAM, policy());
+  assert.equal(PTO.fromShareText(shared).name, 'Shared team');
+  assert.throws(() => PTO.fromShareText(shared.slice(0, 50)), /damaged/);
+  assert.throws(() => PTO.fromShareText('%%%'), /damaged/);
+});

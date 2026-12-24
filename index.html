@@ -5,6 +5,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PTO planner</title>
     <meta
+      name="description"
+      content="See who is off, book PTO, and know your balance before you ask. A free team PTO planner for US companies."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="PTO planner" />
+    <meta
+      property="og:description"
+      content="See who is off, book PTO, and know your balance before you ask. A free team PTO planner for US companies."
+    />
+    <meta property="og:url" content="https://sultan-builds.github.io/pto-planner/" />
+    <meta property="og:image" content="https://sultan-builds.github.io/pto-planner/images/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PTO planner: a month calendar showing who is off" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0b4f8a" />
+    <link rel="icon" href="images/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="images/icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta
       name="claude:search"
       content="A team PTO planner for US companies: a month timeline shows who is off, and a form books full days, half days or hours. It projects your paid time off balance from your company's own accrual rules (pay frequency, cap, carryover) and federal holidays, and you can ask Claude questions about your time off. Also known as a vacation tracker, leave calendar or time-off planner."
     />
@@ -33,11 +53,23 @@
             <div id="f-sick-w" class="hide"><b id="f-sick">–</b><span>Sick leave today</span></div>
           </div>
           <p class="note" id="mode-note">Loading…</p>
-          <div class="hbtns hide" id="local-tools">
-            <button id="backup" type="button">Download backup</button>
-            <button id="restore" type="button">Restore backup</button>
-            <button id="reset" type="button">Reset to example</button>
-            <label class="theme" for="theme"
+          <div class="hbtns">
+            <div class="hbtns hide" id="local-tools">
+              <label class="pick" for="team"
+                >Team
+                <select id="team"></select
+              ></label>
+              <label class="pick" for="who"
+                >Planning as
+                <select id="who"></select
+              ></label>
+              <button id="share" type="button">Copy share link</button>
+              <button id="backup" type="button">Download backup</button>
+              <button id="restore" type="button">Restore backup</button>
+              <button id="reset" type="button">Reset to example</button>
+              <input type="file" id="restore-file" accept=".json,application/json" class="hide" />
+            </div>
+            <label class="pick" for="theme"
               >Theme
               <select id="theme">
                 <option value="system">System</option>
@@ -45,7 +77,6 @@
                 <option value="dark">Dark</option>
               </select></label
             >
-            <input type="file" id="restore-file" accept=".json,application/json" class="hide" />
           </div>
         </div>
       </div>
@@ -60,8 +91,21 @@
               <button id="tl-prev" aria-label="Previous month">Previous</button>
               <button id="tl-today">Today</button>
               <button id="tl-next" aria-label="Next month">Next</button>
+              <button id="tl-print">Print month</button>
             </div>
-            <div class="scroll"><table class="tl" id="tl"></table></div>
+            <div class="scroll">
+              <table
+                class="tl"
+                id="tl"
+                role="grid"
+                aria-labelledby="tl-title"
+                aria-describedby="tl-help"
+              ></table>
+            </div>
+            <p class="note" id="tl-help">
+              Click a day to start a booking. With the keyboard: arrow keys to move, Enter to choose, Page Up
+              and Page Down to change month.
+            </p>
             <div class="key">
               <span><i style="background: var(--pru)"></i>PTO</span
               ><span><i style="background: var(--sick)"></i>Sick</span
@@ -171,6 +215,10 @@
               Copy your current balance from your payslip or HR system. The planner counts forward from that
               date.
             </p>
+            <div id="me-name-w" class="hide">
+              <label for="me-name">Your name (shown to people you share the team with)</label>
+              <input id="me-name" maxlength="40" />
+            </div>
             <div class="row2">
               <div>
                 <label for="me-bal">Balance (hours)</label><input type="number" id="me-bal" step="0.01" />
@@ -304,6 +352,41 @@
             <button class="pri" id="po-save" type="submit" style="margin-top: 12px">Save team policy</button>
             <p class="note" id="po-msg"></p>
           </form>
+        </div>
+      </section>
+
+      <section class="band hide" id="team-sec">
+        <div class="wrap settings">
+          <div>
+            <h2>People</h2>
+            <p class="note">Use "Planning as" at the top of the page to book time off for someone else.</p>
+            <ul class="plain" id="people"></ul>
+            <form class="ask" id="person-add">
+              <div>
+                <label for="person-name">Name</label><input id="person-name" maxlength="40" required />
+              </div>
+              <button type="submit">Add person</button>
+            </form>
+          </div>
+          <div>
+            <h2>Teams</h2>
+            <p class="note">Each team has its own people, bookings and policy, saved in this browser.</p>
+            <form class="ask" id="team-rename">
+              <div>
+                <label for="team-name">Name of this team</label
+                ><input id="team-name" maxlength="40" required />
+              </div>
+              <button type="submit">Rename</button>
+            </form>
+            <form class="ask" id="team-add">
+              <div>
+                <label for="team-new">Start a new team</label
+                ><input id="team-new" maxlength="40" placeholder="Sales team" required />
+              </div>
+              <button type="submit">Create</button>
+            </form>
+            <button type="button" id="team-del" style="margin-top: 14px">Delete this team</button>
+          </div>
         </div>
       </section>
     </main>
